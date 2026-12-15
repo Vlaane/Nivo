@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "SocialApp",
+    "slug": "socialapp",
+    "version": "1.0.0",
+    "userInterfaceStyle": "light",
+    "web": { "bundler": "metro" },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": false,
+          "microphonePermission": false,
+          "photosPermission": "Выберите фото для публикации"
+        }
+      ]
+    ]
+  }
+}
