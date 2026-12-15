@@ -80,14 +80,23 @@ export function Friends({ s }: Props) {
 function Photo({ src }: { src: string }) {
   const uri = "data:image/jpeg;base64," + src;
   const [ratio, R] = useState(1);
+  useEffect(() => {
+    let active = true;
+    Image.getSize(
+      uri,
+      (width, height) => {
+        if (active && width && height) R(width / height);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [uri]);
   return (
     <Image
       source={{ uri }}
       resizeMode="contain"
-      onLoad={(e) => {
-        const { width, height } = e.nativeEvent.source;
-        if (width && height) R(width / height);
-      }}
       style={{ width: "100%", aspectRatio: ratio, borderRadius: 15 }}
     />
   );
