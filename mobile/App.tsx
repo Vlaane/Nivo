@@ -1,3 +1,4 @@
+import { Card, Machine } from "./Moments";
 import { Feed, Friends } from "./Social";
 import React, { useState, useEffect } from "react";
 import {
@@ -113,8 +114,11 @@ function Profile({ s, exit }: { s: Session; exit: () => void }) {
   );
 }
 export default function App() {
+  const [playing, animate] = useState(false);
+  const done = React.useCallback(() => animate(false), []);
   const [tab, V] = useState("Лента");
   const [s, set] = useState<Session>();
+  if (playing) return <Machine done={done} />;
   return (
     <SafeAreaProvider>
       <SafeAreaView style={{ flex: 1, backgroundColor: "#eff3fb" }}>
@@ -150,7 +154,7 @@ export default function App() {
                     justifyContent: "space-between",
                   }}
                 >
-                  {["Лента", "Друзья", "Профиль"].map((t) => (
+                  {["Лента", "Друзья", "Карточка", "Профиль"].map((t) => (
                     <Text
                       key={t}
                       accessibilityRole="button"
@@ -171,6 +175,8 @@ export default function App() {
                   <Feed s={s} />
                 ) : tab === "Друзья" ? (
                   <Friends s={s} />
+                ) : tab === "Карточка" ? (
+                  <Card />
                 ) : (
                   <Profile
                     s={s}
@@ -182,7 +188,12 @@ export default function App() {
                 )}
               </>
             ) : (
-              <Auth enter={set} />
+              <Auth
+                enter={(session) => {
+                  set(session);
+                  animate(true);
+                }}
+              />
             )}
           </ScrollView>
         </KeyboardAvoidingView>
