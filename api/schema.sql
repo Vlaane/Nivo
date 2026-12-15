@@ -6,3 +6,26 @@ CREATE TABLE IF NOT EXISTS sessions (
  digest text PRIMARY KEY, owner_id int NOT NULL REFERENCES accounts,
  expires timestamptz NOT NULL DEFAULT now() + interval '7 days'
 );
+
+CREATE TABLE IF NOT EXISTS friends (
+ id serial PRIMARY KEY, sender int NOT NULL REFERENCES accounts,
+ recipient int NOT NULL REFERENCES accounts, accepted boolean NOT NULL DEFAULT false,
+ CHECK(sender<>recipient)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pair ON friends(least(sender,recipient),greatest(sender,recipient));
+CREATE TABLE IF NOT EXISTS posts (
+ id serial PRIMARY KEY, author int NOT NULL REFERENCES accounts, text text NOT NULL,
+ photo bytea, request_id uuid NOT NULL, fingerprint text NOT NULL, UNIQUE(author,request_id)
+);
+CREATE TABLE IF NOT EXISTS likes (
+ post int REFERENCES posts, author int REFERENCES accounts, PRIMARY KEY(post,author)
+);
+CREATE TABLE IF NOT EXISTS comments (
+ id serial PRIMARY KEY, post int NOT NULL REFERENCES posts,
+ author int NOT NULL REFERENCES accounts, text text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS thread ON comments(post,id);
+CREATE OR REPLACE VIEW audience AS
+ SELECT id AS viewer,id AS author FROM accounts
+ UNION ALL SELECT sender,recipient FROM friends WHERE accepted
+ UNION ALL SELECT recipient,sender FROM friends WHERE accepted;

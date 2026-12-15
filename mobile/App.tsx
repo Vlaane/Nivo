@@ -1,3 +1,4 @@
+import { Feed, Friends } from "./Social";
 import React, { useState, useEffect } from "react";
 import {
   ScrollView,
@@ -112,6 +113,7 @@ function Profile({ s, exit }: { s: Session; exit: () => void }) {
   );
 }
 export default function App() {
+  const [tab, V] = useState("Лента");
   const [s, set] = useState<Session>();
   return (
     <SafeAreaProvider>
@@ -141,7 +143,44 @@ export default function App() {
               ◉ SocialApp
             </Text>
             {s ? (
-              <Profile s={s} exit={() => set(undefined)} />
+              <>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  {["Лента", "Друзья", "Профиль"].map((t) => (
+                    <Text
+                      key={t}
+                      accessibilityRole="button"
+                      onPress={() => V(t)}
+                      style={{
+                        paddingVertical: 12,
+                        fontWeight: "700",
+                        color: t === tab ? blue : ink,
+                        borderBottomWidth: t === tab ? 3 : 0,
+                        borderBottomColor: blue,
+                      }}
+                    >
+                      {t}
+                    </Text>
+                  ))}
+                </View>
+                {tab === "Лента" ? (
+                  <Feed s={s} />
+                ) : tab === "Друзья" ? (
+                  <Friends s={s} />
+                ) : (
+                  <Profile
+                    s={s}
+                    exit={() => {
+                      V("Лента");
+                      set(undefined);
+                    }}
+                  />
+                )}
+              </>
             ) : (
               <Auth enter={set} />
             )}
