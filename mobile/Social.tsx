@@ -49,7 +49,13 @@ type Item = {
 export function Friends({
   s,
   initialInvite,
-}: Props & { initialInvite: boolean }) {
+  onCount,
+  pending,
+}: Props & {
+  initialInvite: boolean;
+  onCount: (n: number) => void;
+  pending: number;
+}) {
   const [revision, bump] = useState(0);
   const [adding, setAdding] = useState(initialInvite);
   const [email, setEmail] = useState("");
@@ -62,6 +68,7 @@ export function Friends({
       const result = await api("/friends", s);
       if (id === request.current) {
         setList(result);
+        onCount(result.filter((f: Friend) => f.incoming && !f.accepted).length);
         bump((v) => v + 1);
         setError("");
       }
@@ -71,7 +78,17 @@ export function Friends({
   }
   useEffect(() => {
     void load();
+    return () => {
+      request.current++;
+    };
   }, [s]);
+  useEffect(() => {
+    if (
+      list &&
+      list.filter((f) => f.incoming && !f.accepted).length !== pending
+    )
+      void load();
+  }, [pending]);
   async function invite() {
     if (!email.trim().includes("@")) throw Error("Введите email друга");
     await api("/friends", s, { email: email.trim() });
@@ -573,15 +590,23 @@ export function Feed({
   openFriends,
   mine = false,
   header,
+  refreshHeader,
   title = "Лента",
   ...props
 }: ComposerProps & {
   openFriends?: () => void;
   mine?: boolean;
   header?: React.ReactNode;
+  refreshHeader?: () => Promise<void>;
   title?: string;
 }) {
   const [revision, bump] = useState(0);
+  const [term, setTerm] = useState("");
+  const [filter, setFilter] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setFilter(term.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [term]);
   const [compose, setCompose] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
 
@@ -596,6 +621,7 @@ export function Feed({
       "/feed?mine=" +
       mine +
       (props.community ? "&community_id=" + props.community : "") +
+      (filter ? "&q=" + encodeURIComponent(filter) : "") +
       (last ? "&before=" + last.id : "");
     setLoading(true);
     try {
@@ -611,14 +637,16 @@ export function Feed({
     }
   }
   useEffect(() => {
+    setItems([]);
+    setMore(false);
     void load();
-  }, [mine, props.s, props.community]);
+  }, [mine, props.s, props.community, filter]);
   return (
     <Page
       title={title}
-      reload={() => {
+      reload={async () => {
         bump((x) => x + 1);
-        return load();
+        await Promise.all([load(), refreshHeader?.()]);
       }}
       action={
         <Btn
@@ -636,6 +664,17 @@ export function Feed({
       }
     >
       {header}
+      {!!props.community && (
+        <Field
+          icon="search-outline"
+          placeholder="Поиск по записям"
+          value={term}
+          onChangeText={setTerm}
+          maxLength={200}
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+        />
+      )}
       {!!openFriends && !compose && <Stories s={props.s} revision={revision} />}
       {compose && (
         <Appear>
@@ -654,9 +693,11 @@ export function Feed({
         !items.length &&
         (!openFriends ? (
           <Text style={common.hint}>
-            {mine
-              ? "Здесь будут ваши публикации."
-              : "На стене пока нет записей."}
+            {filter
+              ? "По вашему запросу записей нет."
+              : mine
+                ? "Здесь будут ваши публикации."
+                : "На стене пока нет записей."}
           </Text>
         ) : (
           <EmptyFeed openFriends={openFriends} />

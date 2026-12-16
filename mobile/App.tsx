@@ -6,6 +6,7 @@ import { Lora_700Bold } from "@expo-google-fonts/lora/700Bold";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Image,
   StatusBar,
   KeyboardAvoidingView,
@@ -469,17 +470,15 @@ function Profile({
           ) : (
             <ActivityIndicator color={accent} />
           )}
-          {editing && (
-            <Btn
-              soft
-              icon="log-out-outline"
-              label="Выйти"
-              run={async () => {
-                await api("/logout", s, undefined, "POST");
-                exit();
-              }}
-            />
-          )}
+          <Btn
+            soft
+            icon="log-out-outline"
+            label="Выйти"
+            run={async () => {
+              await api("/logout", s, undefined, "POST");
+              exit();
+            }}
+          />
           <Text style={[common.label, { fontSize: 21 }]}>Моя стена</Text>
         </>
       }
@@ -500,6 +499,34 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
   const bottom = Math.max(6, useSafeAreaInsets().bottom);
   const [barHeight, setBarHeight] = useState(70);
   const wide = useWindowDimensions().width >= 790;
+  const [pending, setPending] = useState(0);
+  const pollId = React.useRef(0);
+  const updateCount = React.useCallback((count: number) => {
+    pollId.current++;
+    setPending(count);
+  }, []);
+  useEffect(() => {
+    async function refresh() {
+      if (AppState.currentState === "background") return;
+      const id = ++pollId.current;
+      try {
+        const data = await api("/friends/incoming-count", s);
+        if (id === pollId.current) setPending(data.pending);
+      } catch {
+        /* Keep the last known count while offline. */
+      }
+    }
+    void refresh();
+    const interval = setInterval(refresh, 20000);
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void refresh();
+    });
+    return () => {
+      pollId.current++;
+      clearInterval(interval);
+      listener.remove();
+    };
+  }, [s]);
   const [invite, setInvite] = useState(false);
   const [tab, setTab] = useState<Tab>("Лента");
   const [profile, setProfile] = useState<Details>();
@@ -544,6 +571,11 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={title}
+            accessibilityHint={
+              title === "Друзья" && pending
+                ? "Входящих заявок: " + pending
+                : undefined
+            }
             onPress={() => {
               setInvite(false);
               setTab(title);
@@ -556,11 +588,41 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
               pressed && { opacity: 0.6 },
             ]}
           >
-            <Ionicons
-              name={selected ? active : icon}
-              size={wide ? 21 : 24}
-              color={color}
-            />
+            <View>
+              <Ionicons
+                name={selected ? active : icon}
+                size={wide ? 21 : 24}
+                color={color}
+              />
+              {title === "Друзья" && pending > 0 && (
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    top: -5,
+                    left: 14,
+                    minWidth: 17,
+                    height: 17,
+                    paddingHorizontal: 4,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "#e52945",
+                    borderRadius: 10,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: "white",
+                      fontSize: 11,
+                      lineHeight: 14,
+                      fontFamily: font.heavy,
+                    }}
+                  >
+                    {pending > 99 ? "99+" : pending}
+                  </Text>
+                </View>
+              )}
+            </View>
             <Text
               style={{ fontFamily: font.bold, fontSize: wide ? 14 : 11, color }}
             >
@@ -611,9 +673,18 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             }}
           />
         )}
-        {tab === "Друзья" && <Friends s={s} initialInvite={invite} />}
+        {tab === "Друзья" && (
+          <Friends
+            s={s}
+            initialInvite={invite}
+            onCount={updateCount}
+            pending={pending}
+          />
+        )}
 
-        {tab === "Группы" && <Groups s={s} name={name} />}
+        {tab === "Группы" && (
+          <Groups s={s} name={name} avatar={profile?.avatar} />
+        )}
         {tab === "Профиль" && (
           <Profile
             draft={draft}

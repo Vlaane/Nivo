@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { pickPhoto } from "./media";
+import {
+  Text,
+  View,
+  Pressable,
+  Modal,
+  ActivityIndicator,
+  ScrollView,
+} from "react-native";
 import { Page } from "./Page";
 import { Feed, emptyDraft } from "./Social";
 import { Session, api, Btn, Box, Field, Avatar, common, font } from "./ui";
@@ -7,6 +15,7 @@ import { Session, api, Btn, Box, Field, Avatar, common, font } from "./ui";
 type Group = {
   id: number;
   title: string;
+  avatar?: string | null;
   description: string;
   joined: boolean;
   owned: boolean;
@@ -23,10 +32,34 @@ function Form({
   done: (id: number) => Promise<void>;
   cancel: () => void;
 }) {
+  const [avatar, setAvatar] = useState(group?.avatar);
   const [title, T] = useState(group?.title ?? ""),
     [description, D] = useState(group?.description ?? "");
   return (
     <Box>
+      <View style={common.row}>
+        <Avatar name={title || "Группа"} photo={avatar} size={52} />
+        <Btn
+          compact
+          soft
+          icon="image-outline"
+          label={avatar ? "Заменить" : "Добавить фото"}
+          run={async () => {
+            const image = await pickPhoto();
+            if (image) setAvatar(image);
+          }}
+        />
+        {!!avatar && (
+          <Btn
+            compact
+            soft
+            label=""
+            accessibilityLabel="Убрать аватар"
+            icon="close"
+            run={() => setAvatar(null)}
+          />
+        )}
+      </View>
       <Field
         placeholder="Название сообщества"
         value={title}
@@ -47,7 +80,11 @@ function Form({
           disabled={!title.trim() || !description.trim()}
           label={group ? "Сохранить" : "Создать"}
           run={async () => {
-            const data = { title, description };
+            const data = {
+              title,
+              description,
+              avatar: avatar === group?.avatar ? undefined : avatar,
+            };
             if (group) {
               await api("/communities/" + group.id, s, data, "PUT");
               await done(group.id);
@@ -62,19 +99,103 @@ function Form({
   );
 }
 
-export function Groups({ s, name }: { s: Session; name: string }) {
-  const [groups, set] = useState<Group[]>([]),
-    [error, fail] = useState(""),
-    [edit, editing] = useState(false);
-  const [id, open] = useState<number>(),
-    [draft, setDraft] = useState(emptyDraft);
-  const group = groups.find((g) => g.id === id);
+type Subscriber = {
+  id: number;
+  name: string;
+  avatar: string | null;
+  admin: boolean;
+};
+function Subscribers({
+  s,
+  group,
+  close,
+}: {
+  s: Session;
+  group: Group;
+  close: () => void;
+}) {
+  const [rows, setRows] = useState<Subscriber[]>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api("/communities/" + group.id + "/members", s)
+      .then((data) => {
+        if (active) setRows(data);
+      })
+      .catch((e) => {
+        if (active) setError(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [group.id, s]);
+  return (
+    <>
+      <View style={common.between}>
+        <Text style={[common.label, { fontSize: 18 }]}>
+          Подписчики · {rows?.length ?? group.members}
+        </Text>
+        <Btn
+          label=""
+          icon="close"
+          soft
+          compact
+          accessibilityLabel="Закрыть список"
+          run={close}
+        />
+      </View>
+      {error ? (
+        <Text style={common.error}>{error}</Text>
+      ) : !rows ? (
+        <ActivityIndicator />
+      ) : (
+        <ScrollView
+          style={{ maxHeight: 360 }}
+          contentContainerStyle={{ gap: 14 }}
+        >
+          {rows.map((person) => (
+            <View key={person.id} style={common.row}>
+              <Avatar name={person.name} photo={person.avatar} />
+              <View style={{ flex: 1 }}>
+                <Text style={common.label}>{person.name}</Text>
+                {person.admin && <Text style={common.hint}>Администратор</Text>}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </>
+  );
+}
+
+export function Groups({
+  s,
+  name,
+  avatar,
+}: {
+  s: Session;
+  name: string;
+  avatar?: string | null;
+}) {
+  const [groups, setGroups] = useState<Group[]>();
+  const [error, fail] = useState("");
+  const [edit, editing] = useState(false);
+  const [term, setTerm] = useState("");
+  const [id, open] = useState<number>();
+  const [draft, setDraft] = useState(emptyDraft);
+  const [dialog, setDialog] = useState<"members" | "delete">();
+  const group = groups?.find((g) => g.id === id);
+  const request = React.useRef(0);
   async function load() {
+    const key = ++request.current;
     try {
-      set(await api("/communities", s));
+      const rows: Group[] = await api("/communities", s);
+      if (key !== request.current) return;
+      setGroups(rows);
       fail("");
+      if (id && !rows.some((g) => g.id === id)) select();
     } catch (e) {
-      fail((e as Error).message);
+      if (key === request.current) fail((e as Error).message);
     }
   }
   useEffect(() => {
@@ -84,6 +205,7 @@ export function Groups({ s, name }: { s: Session; name: string }) {
     if (next !== id) setDraft(emptyDraft());
     open(next);
     editing(false);
+    setDialog(undefined);
   }
   async function done(next: number) {
     await load();
@@ -99,100 +221,230 @@ export function Groups({ s, name }: { s: Session; name: string }) {
     await load();
     select(g.joined ? undefined : g.id);
   }
-  if (group?.joined)
-    return (
-      <Feed
-        key={id}
-        title="Стена"
-        community={id}
-        s={s}
-        name={name}
-        draft={draft}
-        setDraft={setDraft}
-        header={
-          <>
-            <Btn
-              label="Все сообщества"
-              soft
-              compact
-              icon="chevron-back"
-              run={() => select()}
-            />
-            {edit ? (
-              <Form
-                s={s}
-                group={group}
-                done={done}
-                cancel={() => editing(false)}
-              />
-            ) : (
-              <Box>
-                <Text style={[common.label, { fontSize: 21 }]}>
+  if (group) {
+    const header = (
+      <>
+        <Btn
+          label="Все сообщества"
+          soft
+          compact
+          icon="chevron-back"
+          run={() => select()}
+        />
+        {edit && group.owned ? (
+          <Form s={s} group={group} done={done} cancel={() => editing(false)} />
+        ) : (
+          <Box>
+            <View style={common.row}>
+              <Avatar photo={group.avatar} name={group.title} size={56} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={[common.label, { fontSize: 20 }]}>
                   {group.title}
                 </Text>
-                <Text style={common.body}>{group.description}</Text>
-                <View style={common.between}>
-                  <Text style={common.hint}>Участники · {group.members}</Text>
-                  {group.owned ? (
-                    <Btn
-                      label="Изменить"
-                      compact
-                      soft
-                      run={() => editing(true)}
-                    />
-                  ) : (
-                    <Btn
-                      label="Покинуть"
-                      compact
-                      soft
-                      run={() => toggle(group)}
-                    />
-                  )}
-                </View>
-              </Box>
-            )}
-            {!!error && <Text style={common.error}>{error}</Text>}
-          </>
-        }
-      />
+                {group.owned && (
+                  <Text style={common.hint}>Вы администратор</Text>
+                )}
+              </View>
+            </View>
+            <Text style={common.body}>{group.description}</Text>
+            <View style={[common.between, { flexWrap: "wrap", gap: 6 }]}>
+              {group.joined ? (
+                <Btn
+                  compact
+                  soft
+                  label={"Подписчики · " + group.members}
+                  run={() => setDialog("members")}
+                />
+              ) : (
+                <Text style={common.hint}>Подписчики · {group.members}</Text>
+              )}
+              {group.owned ? (
+                <Btn label="Изменить" compact soft run={() => editing(true)} />
+              ) : (
+                <Btn
+                  compact
+                  soft={group.joined}
+                  label={group.joined ? "Покинуть" : "Вступить"}
+                  run={() => toggle(group)}
+                />
+              )}
+              {group.owned && (
+                <Btn
+                  compact
+                  soft
+                  icon="trash-outline"
+                  label=""
+                  accessibilityLabel="Удалить сообщество"
+                  run={() => setDialog("delete")}
+                />
+              )}
+            </View>
+          </Box>
+        )}
+        {!!error && <Text style={common.error}>{error}</Text>}
+        {dialog && (
+          <Modal
+            transparent
+            animationType="fade"
+            onRequestClose={() => setDialog(undefined)}
+          >
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: "#040617bb",
+                justifyContent: "center",
+                alignItems: "center",
+                padding: 22,
+              }}
+            >
+              <View
+                accessibilityViewIsModal
+                style={[
+                  common.panel,
+                  { width: "100%", maxWidth: 400, maxHeight: "90%" },
+                ]}
+              >
+                {dialog === "members" ? (
+                  <Subscribers
+                    group={group}
+                    s={s}
+                    close={() => setDialog(undefined)}
+                  />
+                ) : (
+                  group.owned && (
+                    <>
+                      <Text style={[common.label, { fontSize: 19 }]}>
+                        Удалить сообщество «{group.title}»?
+                      </Text>
+                      <Text style={common.hint}>
+                        Все записи, комментарии и лайки на стене исчезнут.
+                        Отменить удаление нельзя.
+                      </Text>
+                      <View style={common.between}>
+                        <Btn
+                          compact
+                          soft
+                          label="Отмена"
+                          run={() => setDialog(undefined)}
+                        />
+                        <Btn
+                          compact
+                          label="Удалить"
+                          run={async () => {
+                            await api(
+                              "/communities/" + group.id,
+                              s,
+                              undefined,
+                              "DELETE",
+                            );
+                            setGroups((old) =>
+                              old?.filter((g) => g.id !== group.id),
+                            );
+                            select();
+                            await load();
+                          }}
+                        />
+                      </View>
+                    </>
+                  )
+                )}
+              </View>
+            </View>
+          </Modal>
+        )}
+      </>
     );
+    return group.joined ? (
+      <Feed
+        key={group.id}
+        title="Стена"
+        community={group.id}
+        s={s}
+        name={name}
+        avatar={avatar}
+        draft={draft}
+        setDraft={setDraft}
+        header={header}
+        refreshHeader={load}
+      />
+    ) : (
+      <Page title="Сообщество" reload={load}>
+        {header}
+      </Page>
+    );
+  }
+  const query = term.trim().toLowerCase();
+  const matches = groups?.filter((g) =>
+    (g.title + " " + g.description).toLowerCase().includes(query),
+  );
   return (
     <Page title="Сообщества" reload={load}>
       {edit ? (
         <Form s={s} done={done} cancel={() => editing(false)} />
       ) : (
-        <Btn icon="add" label="Создать сообщество" run={() => editing(true)} />
+        <>
+          <Field
+            icon="search-outline"
+            placeholder="Поиск сообществ"
+            value={term}
+            onChangeText={setTerm}
+            autoCorrect={false}
+            clearButtonMode="while-editing"
+          />
+          <Btn
+            icon="add"
+            label="Создать сообщество"
+            run={() => editing(true)}
+          />
+        </>
       )}
       {!!error && <Text style={common.error}>{error}</Text>}
-      {!groups.length && !edit && (
+      {!edit && !error && !groups && <ActivityIndicator />}
+      {!edit && matches?.length === 0 && (
         <Text style={common.hint}>
-          Создайте первое сообщество. Стену смогут читать и пополнять участники.
+          {query ? "Сообщества не найдены." : "Создайте первое сообщество."}
         </Text>
       )}
-      {groups.map((g) => (
-        <Box key={g.id}>
-          <View style={common.row}>
-            <Avatar name={g.title} />
-            <View style={{ flex: 1 }}>
-              <Text
-                style={[common.label, { fontFamily: font.heavy, fontSize: 18 }]}
-              >
-                {g.title}
-              </Text>
-              <Text style={common.hint}>
-                {g.owned ? "Вы создатель · " : ""}Участники · {g.members}
-              </Text>
-            </View>
-          </View>
-          <Text style={common.body}>{g.description}</Text>
-          <Btn
-            compact
-            soft={g.joined}
-            label={g.joined ? "Открыть стену" : "Вступить"}
-            run={() => (g.joined ? select(g.id) : toggle(g))}
-          />
-        </Box>
-      ))}
+      {!edit && (
+        <View style={{ gap: 8 }}>
+          {matches?.map((g) => (
+            <Pressable
+              key={g.id}
+              accessibilityRole="button"
+              accessibilityLabel={g.title}
+              onPress={() => select(g.id)}
+              style={({ pressed }) => [
+                common.panel,
+                common.row,
+                {
+                  padding: 11,
+                  paddingHorizontal: 13,
+                  borderRadius: 18,
+                  opacity: pressed ? 0.65 : 1,
+                },
+              ]}
+            >
+              <Avatar name={g.title} photo={g.avatar} size={44} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    common.label,
+                    { fontFamily: font.heavy, fontSize: 16 },
+                  ]}
+                >
+                  {g.title}
+                </Text>
+                <Text numberOfLines={1} style={[common.hint, { fontSize: 12 }]}>
+                  Подписчики · {g.members}
+                  {g.owned ? "  ·  Админ" : g.joined ? "  ·  Вы в группе" : ""}
+                </Text>
+              </View>
+              <Text style={[common.hint, { fontSize: 24 }]}>›</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </Page>
   );
 }

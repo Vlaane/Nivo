@@ -279,7 +279,27 @@ function StoryViewer({
                   }}
                 />
               </View>
-              <View style={[common.row, { alignSelf: "flex-end" }]}>
+              <View style={common.row}>
+                <View
+                  style={[
+                    common.row,
+                    {
+                      flex: 1,
+                      borderRadius: 24,
+                      padding: 5,
+                      paddingRight: 12,
+                      backgroundColor: "#090c19a8",
+                    },
+                  ]}
+                >
+                  <Avatar photo={story.avatar} name={story.name} size={34} />
+                  <Text
+                    style={[common.label, { flex: 1, color: "white" }]}
+                    numberOfLines={2}
+                  >
+                    {story.name}
+                  </Text>
+                </View>
                 {story.owned && (
                   <Btn
                     compact
