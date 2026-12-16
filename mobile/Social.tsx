@@ -1,3 +1,4 @@
+import { ProfileLink } from "./ProfileParts";
 import { Page, Appear } from "./Page";
 import { Comments, Reply } from "./Comments";
 import { Card } from "./Moments";
@@ -11,22 +12,20 @@ import { Modal } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
 import {
+  useTheme,
   api,
   Session,
   Avatar,
-  line,
   Box,
   Field,
   Btn,
-  common,
-  accent,
   serif,
   Landscape,
-  ink,
 } from "./ui";
 
 type Props = { s: Session };
 type Friend = {
+  user_id: number;
   id: number;
   name: string;
   avatar?: string | null;
@@ -34,6 +33,7 @@ type Friend = {
   accepted: boolean;
 };
 type Item = {
+  author: number;
   id: number;
   name: string;
   avatar?: string | null;
@@ -49,13 +49,16 @@ type Item = {
 export function Friends({
   s,
   initialInvite,
+  friendRevision,
   onCount,
   pending,
 }: Props & {
   initialInvite: boolean;
+  friendRevision: number;
   onCount: (n: number) => void;
   pending: number;
 }) {
+  const { common, accent, line } = useTheme();
   const [revision, bump] = useState(0);
   const [adding, setAdding] = useState(initialInvite);
   const [email, setEmail] = useState("");
@@ -81,7 +84,7 @@ export function Friends({
     return () => {
       request.current++;
     };
-  }, [s]);
+  }, [s, friendRevision]);
   useEffect(() => {
     if (
       list &&
@@ -170,17 +173,19 @@ export function Friends({
                   }}
                 >
                   <View style={common.row}>
-                    <Avatar photo={friend.avatar} name={friend.name} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={common.label}>{friend.name}</Text>
-                      {friend.accepted ? (
-                        <Text style={common.hint}>Вы друзья</Text>
-                      ) : (
-                        !friend.incoming && (
-                          <Text style={common.hint}>Заявка отправлена</Text>
-                        )
-                      )}
-                    </View>
+                    <ProfileLink id={friend.user_id} name={friend.name}>
+                      <Avatar photo={friend.avatar} name={friend.name} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={common.label}>{friend.name}</Text>
+                        {friend.accepted ? (
+                          <Text style={common.hint}>Вы друзья</Text>
+                        ) : (
+                          !friend.incoming && (
+                            <Text style={common.hint}>Заявка отправлена</Text>
+                          )
+                        )}
+                      </View>
+                    </ProfileLink>
                     {!friend.accepted && !friend.incoming && (
                       <Btn
                         compact
@@ -316,6 +321,7 @@ function Composer({
   name,
   reload,
 }: ComposerProps & { reload: () => Promise<void> }) {
+  const { common } = useTheme();
   const [studio, show] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -425,6 +431,7 @@ function Entry({
   remove: () => void;
   update: (rows: Reply[]) => void;
 }) {
+  const { common } = useTheme();
   const [discuss, setDiscuss] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const url = "/posts/" + item.id;
@@ -433,24 +440,26 @@ function Entry({
   return (
     <Box>
       <View style={common.row}>
-        <Avatar photo={item.avatar} name={item.name} />
-        <View style={{ flex: 1 }}>
-          <Text style={common.label}>{item.name}</Text>
-          {date && (
-            <Text style={common.hint}>
-              {date.toLocaleString("ru-RU", {
-                day: "numeric",
-                month: "short",
-                year:
-                  date.getFullYear() === new Date().getFullYear()
-                    ? undefined
-                    : "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </Text>
-          )}
-        </View>
+        <ProfileLink id={item.author} name={item.name}>
+          <Avatar photo={item.avatar} name={item.name} />
+          <View style={{ flex: 1 }}>
+            <Text style={common.label}>{item.name}</Text>
+            {date && (
+              <Text style={common.hint}>
+                {date.toLocaleString("ru-RU", {
+                  day: "numeric",
+                  month: "short",
+                  year:
+                    date.getFullYear() === new Date().getFullYear()
+                      ? undefined
+                      : "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </Text>
+            )}
+          </View>
+        </ProfileLink>
         {item.owned && (
           <Btn
             compact
@@ -570,6 +579,7 @@ function Entry({
 }
 
 function EmptyFeed({ openFriends }: { openFriends: () => void }) {
+  const { common, ink } = useTheme();
   return (
     <View style={{ alignItems: "center", paddingVertical: 8, gap: 12 }}>
       <View style={{ width: 200 }}>
@@ -593,13 +603,17 @@ export function Feed({
   refreshHeader,
   title = "Лента",
   ...props
-}: ComposerProps & {
+}: (
+  | (ComposerProps & { author?: never; action?: never })
+  | (Props & { author: number; action: React.ReactNode; community?: never })
+) & {
   openFriends?: () => void;
   mine?: boolean;
   header?: React.ReactNode;
   refreshHeader?: () => Promise<void>;
   title?: string;
 }) {
+  const { common, accent } = useTheme();
   const [revision, bump] = useState(0);
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState("");
@@ -620,6 +634,7 @@ export function Feed({
     const query =
       "/feed?mine=" +
       mine +
+      (props.author ? "&author_id=" + props.author : "") +
       (props.community ? "&community_id=" + props.community : "") +
       (filter ? "&q=" + encodeURIComponent(filter) : "") +
       (last ? "&before=" + last.id : "");
@@ -640,7 +655,7 @@ export function Feed({
     setItems([]);
     setMore(false);
     void load();
-  }, [mine, props.s, props.community, filter]);
+  }, [mine, props.s, props.community, props.author, filter]);
   return (
     <Page
       title={title}
@@ -649,18 +664,22 @@ export function Feed({
         await Promise.all([load(), refreshHeader?.()]);
       }}
       action={
-        <Btn
-          compact
-          icon={compose ? "close" : "add"}
-          label={
-            compose
-              ? "Свернуть"
-              : props.draft.text || props.draft.photo
-                ? "Черновик"
-                : "Запись"
-          }
-          run={() => setCompose(!compose)}
-        />
+        props.author !== undefined ? (
+          props.action
+        ) : (
+          <Btn
+            compact
+            icon={compose ? "close" : "add"}
+            label={
+              compose
+                ? "Свернуть"
+                : props.draft.text || props.draft.photo
+                  ? "Черновик"
+                  : "Запись"
+            }
+            run={() => setCompose(!compose)}
+          />
+        )
       }
     >
       {header}
@@ -676,7 +695,7 @@ export function Feed({
         />
       )}
       {!!openFriends && !compose && <Stories s={props.s} revision={revision} />}
-      {compose && (
+      {props.author === undefined && compose && (
         <Appear>
           <Composer
             {...props}

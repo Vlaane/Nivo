@@ -20,7 +20,8 @@ import {
   TextInputProps,
   View,
 } from "react-native";
-export type Session = { id: number; token: string };
+export type Preferences = { light_theme: boolean; public_profile: boolean };
+export type Session = { id: number; token: string; settings: Preferences };
 const base =
   process.env.EXPO_PUBLIC_API_URL ??
   (Platform.OS === "web" ? "" : "http://localhost:8000");
@@ -51,12 +52,6 @@ export async function api(
   return data;
 }
 
-export const ink = "#f6f7ff",
-  accent = "#a9ccff",
-  muted = "#afb6d0",
-  paper = "#0b0e1a",
-  line = "#ffffff21",
-  tint = "#293254";
 export const serif = "Lora_700Bold";
 export const font = {
   regular: "Manrope_400Regular",
@@ -64,36 +59,62 @@ export const font = {
   bold: "Manrope_700Bold",
   heavy: "Manrope_800ExtraBold",
 };
-export const common = StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", gap: 10 },
-  between: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  panel: {
-    backgroundColor: "#171c30",
-    borderWidth: 1,
-    borderColor: line,
-    padding: 18,
-    borderRadius: 20,
-    gap: 14,
-  },
-  label: { fontFamily: font.bold, color: ink, fontSize: 15 },
-  body: { fontFamily: font.regular, color: ink, fontSize: 16, lineHeight: 24 },
-  hint: { fontFamily: font.medium, color: muted, fontSize: 14, lineHeight: 21 },
-  link: { fontFamily: font.bold, color: accent, fontSize: 15 },
-  error: {
-    fontFamily: font.medium,
-    color: "#ffadb6",
-    fontSize: 14,
-    lineHeight: 20,
-  },
-});
+function makeTheme(light: boolean) {
+  const ink = light ? "#151c36" : "#f6f7ff",
+    accent = light ? "#315dc7" : "#a9ccff",
+    muted = light ? "#4c5975" : "#afb6d0",
+    paper = light ? "#f1f5fd" : "#0b0e1a",
+    line = light ? "#263d7025" : "#ffffff21",
+    tint = light ? "#e1e9fa" : "#293254";
+  const common = StyleSheet.create({
+    row: { flexDirection: "row", alignItems: "center", gap: 10 },
+    between: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+    },
+    panel: {
+      backgroundColor: light ? "#ffffff" : "#171c30",
+      borderWidth: 1,
+      borderColor: line,
+      padding: 18,
+      borderRadius: 20,
+      gap: 14,
+    },
+    label: { fontFamily: font.bold, color: ink, fontSize: 15 },
+    body: {
+      fontFamily: font.regular,
+      color: ink,
+      fontSize: 16,
+      lineHeight: 24,
+    },
+    hint: {
+      fontFamily: font.medium,
+      color: muted,
+      fontSize: 14,
+      lineHeight: 21,
+    },
+    link: { fontFamily: font.bold, color: accent, fontSize: 15 },
+    error: {
+      fontFamily: font.medium,
+      color: light ? "#a11b32" : "#ffadb6",
+      fontSize: 14,
+      lineHeight: 20,
+    },
+  });
+
+  return { light, ink, accent, muted, paper, line, tint, common };
+}
+export const themes = { dark: makeTheme(false), light: makeTheme(true) };
+export const ThemeContext = React.createContext(themes.dark);
+export function useTheme() {
+  return React.useContext(ThemeContext);
+}
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 export function Brand() {
+  const { common, ink } = useTheme();
   return (
     <View style={[common.row, { gap: 7 }]}>
       <Image
@@ -185,6 +206,7 @@ export function Avatar({
 }
 
 export function Title({ children }: { children: React.ReactNode }) {
+  const { ink } = useTheme();
   return (
     <Text
       style={{
@@ -200,6 +222,7 @@ export function Title({ children }: { children: React.ReactNode }) {
 }
 
 export function Glass({ radius = 28 }: { radius?: number }) {
+  const { light } = useTheme();
   const style = [
     StyleSheet.absoluteFill,
     { borderRadius: radius, overflow: "hidden" as const },
@@ -209,7 +232,9 @@ export function Glass({ radius = 28 }: { radius?: number }) {
       <BlurView
         experimentalBlurMethod="dimezisBlurView"
         intensity={Platform.OS === "web" ? 60 : 36}
-        tint="systemUltraThinMaterialDark"
+        tint={
+          light ? "systemUltraThinMaterialLight" : "systemUltraThinMaterialDark"
+        }
         style={StyleSheet.absoluteFill}
       />
       {Platform.OS === "ios" &&
@@ -218,7 +243,7 @@ export function Glass({ radius = 28 }: { radius?: number }) {
           <GlassView
             style={StyleSheet.absoluteFill}
             glassEffectStyle="clear"
-            colorScheme="dark"
+            colorScheme={light ? "light" : "dark"}
           />
         )}
       <LinearGradient
@@ -245,6 +270,7 @@ export function Glass({ radius = 28 }: { radius?: number }) {
   );
 }
 export function Box({ children }: { children: React.ReactNode }) {
+  const { common } = useTheme();
   return <View style={common.panel}>{children}</View>;
 }
 
@@ -257,6 +283,7 @@ export function Field({
   onBlur,
   ...props
 }: TextInputProps & { label?: string; icon?: IconName }) {
+  const { common, accent, line, ink, muted, light } = useTheme();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   return (
@@ -270,7 +297,13 @@ export function Field({
             minHeight: 52,
             borderRadius: 14,
             borderWidth: 1,
-            backgroundColor: focused ? "#242d47" : "#101525",
+            backgroundColor: light
+              ? focused
+                ? "#eef3ff"
+                : "#f7f9ff"
+              : focused
+                ? "#242d47"
+                : "#101525",
             borderColor: focused ? accent : line,
           },
         ]}
@@ -281,7 +314,8 @@ export function Field({
         <TextInput
           accessibilityLabel={label ?? props.placeholder}
           autoCapitalize="none"
-          placeholderTextColor="#939bb8"
+          keyboardAppearance={light ? "light" : "dark"}
+          placeholderTextColor={light ? "#586682" : "#939bb8"}
           selectionColor={accent}
           secureTextEntry={secureTextEntry && !revealed}
           onFocus={(event) => {
@@ -345,9 +379,10 @@ export function Btn({
   disabled?: boolean;
   accessibilityLabel?: string;
 }) {
+  const { common, accent, paper, ink, tint, light } = useTheme();
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const color = soft ? ink : paper;
+  const color = soft ? ink : light ? "#ffffff" : paper;
   async function press() {
     setBusy(true);
     fail("");
@@ -425,6 +460,7 @@ export function Slider({
   count: number;
   inset?: number;
 }) {
+  const { light } = useTheme();
   const [width, measure] = useState(0);
   const progress = React.useRef(new Animated.Value(index)).current;
   React.useEffect(() => {
@@ -461,7 +497,7 @@ export function Slider({
             width,
             height: "100%",
             borderRadius: 32,
-            backgroundColor: "#c6ddff23",
+            backgroundColor: light ? "#587ee529" : "#c6ddff23",
             borderWidth: 1,
             borderColor: "#ffffff26",
             borderTopColor: "#ffffff6b",

@@ -13,21 +13,10 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { pickPhoto } from "./media";
 import { share, snapshot } from "./share";
-import {
-  Btn,
-  Field,
-  Glass,
-  Slider,
-  common,
-  ink,
-  paper,
-  font,
-  serif,
-  accent,
-  muted,
-} from "./ui";
+import { useTheme, Btn, Field, Glass, Slider, font, serif } from "./ui";
 
 export function Machine({ done }: { done: () => void }) {
+  const { accent, paper, ink } = useTheme();
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     let alive = true;
@@ -147,6 +136,7 @@ export function Card({
   close: () => void;
   attach: (photo: string, caption: string) => void;
 }) {
+  const { common, accent, ink, muted } = useTheme();
   const ref = useRef<View>(null);
   const [format, setFormat] = useState(0),
     [paperIndex, setPaper] = useState(0);

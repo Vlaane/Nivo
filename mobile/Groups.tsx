@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Page } from "./Page";
 import { Feed, emptyDraft } from "./Social";
-import { Session, api, Btn, Box, Field, Avatar, common, font } from "./ui";
+import { useTheme, Session, api, Btn, Box, Field, Avatar, font } from "./ui";
 
 type Group = {
   id: number;
@@ -32,6 +32,7 @@ function Form({
   done: (id: number) => Promise<void>;
   cancel: () => void;
 }) {
+  const { common } = useTheme();
   const [avatar, setAvatar] = useState(group?.avatar);
   const [title, T] = useState(group?.title ?? ""),
     [description, D] = useState(group?.description ?? "");
@@ -114,6 +115,7 @@ function Subscribers({
   group: Group;
   close: () => void;
 }) {
+  const { common } = useTheme();
   const [rows, setRows] = useState<Subscriber[]>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -177,6 +179,7 @@ export function Groups({
   name: string;
   avatar?: string | null;
 }) {
+  const { common } = useTheme();
   const [groups, setGroups] = useState<Group[]>();
   const [error, fail] = useState("");
   const [edit, editing] = useState(false);

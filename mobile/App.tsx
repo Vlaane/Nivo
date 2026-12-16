@@ -1,3 +1,10 @@
+import {
+  OpenProfile,
+  ProfileHeader,
+  ProfileSettings,
+  Info,
+} from "./ProfileParts";
+import { Visitor } from "./Visitor";
 import { TabInset } from "./Page";
 import { pickPhoto } from "./media";
 import { Groups } from "./Groups";
@@ -7,7 +14,7 @@ import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
-  Image,
+  Keyboard,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
@@ -32,6 +39,9 @@ import { Manrope_800ExtraBold } from "@expo-google-fonts/manrope/800ExtraBold";
 import { Machine } from "./Moments";
 import { Feed, Friends, emptyDraft } from "./Social";
 import {
+  useTheme,
+  themes,
+  ThemeContext,
   api,
   Avatar,
   Brand,
@@ -40,19 +50,14 @@ import {
   Box,
   Field,
   Btn,
-  accent,
-  Landscape,
+  Preferences,
   Glass,
   Slider,
-  common,
   font,
-  ink,
-  line,
-  muted,
-  paper,
 } from "./ui";
 
 function Auth({ enter }: { enter: (session: Session) => void }) {
+  const { common, paper, ink, muted } = useTheme();
   const { width, height } = useWindowDimensions();
   const wide = width >= 850;
   const phone = width < 540;
@@ -245,23 +250,14 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
   );
 }
 
-type Details = {
-  avatar: string | null;
-  cover: string | null;
-  name: string;
-  surname: string;
-  bio: string;
-  city: string;
-  occupation: string;
-  interests: string;
-};
-
+type Details = Info & { name: string; surname: string; avatar: string | null };
 function Profile({
   draft,
   setDraft,
   s,
   exit,
   profile,
+  settingsSaved,
   saved,
   reload,
   error,
@@ -271,10 +267,12 @@ function Profile({
   draft: ReturnType<typeof emptyDraft>;
   setDraft: React.Dispatch<React.SetStateAction<ReturnType<typeof emptyDraft>>>;
   profile?: Details;
+  settingsSaved: (prefs: Preferences) => void;
   saved: (p: Details) => void;
   reload: () => Promise<void>;
   error: string;
 }) {
+  const { common, accent } = useTheme();
   const [editing, show] = useState(false);
   const [changes, setChanges] = useState<Details>();
   const [success, setSuccess] = useState(false);
@@ -313,53 +311,12 @@ function Profile({
         <>
           {value ? (
             <Box>
-              <View style={{ alignItems: "center", gap: 6 }}>
-                {value.cover ? (
-                  <Image
-                    source={{ uri: "data:image/jpeg;base64," + value.cover }}
-                    style={{ width: "100%", height: 112, borderRadius: 18 }}
-                  />
-                ) : (
-                  <Landscape height={112} />
-                )}
-                <View
-                  style={{
-                    marginTop: -44,
-                    borderRadius: 48,
-                    borderWidth: 5,
-                    borderColor: paper,
-                  }}
-                >
-                  <Avatar photo={value.avatar} name={displayName} size={76} />
-                </View>
-                <Text
-                  style={[
-                    common.label,
-                    {
-                      fontFamily: font.heavy,
-                      fontSize: 23,
-                      textAlign: "center",
-                    },
-                  ]}
-                >
-                  {displayName}
-                </Text>
-              </View>
-              {!editing && (
-                <>
-                  {!!value.bio && <Text style={common.body}>{value.bio}</Text>}
-                  {!!value.interests && (
-                    <Text style={common.hint}>{value.interests}</Text>
-                  )}
-                  {(!!value.city || !!value.occupation) && (
-                    <Text style={common.hint}>
-                      {[value.city, value.occupation]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Text>
-                  )}
-                </>
-              )}
+              <ProfileHeader
+                displayName={displayName}
+                avatar={value.avatar}
+                info={value}
+                editing={editing}
+              />
               <Btn
                 compact
                 soft
@@ -470,6 +427,7 @@ function Profile({
           ) : (
             <ActivityIndicator color={accent} />
           )}
+          <ProfileSettings s={s} saved={settingsSaved} />
           <Btn
             soft
             icon="log-out-outline"
@@ -495,7 +453,23 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number]["title"];
 
-function Home({ s, exit }: { s: Session; exit: () => void }) {
+function Home({
+  s,
+  exit,
+  settingsSaved,
+}: {
+  s: Session;
+  exit: () => void;
+  settingsSaved: (prefs: Preferences) => void;
+}) {
+  const [visitor, visit] = useState<number>();
+  const [friendRevision, refreshFriends] = useState(0);
+  function openProfile(uid: number) {
+    Keyboard.dismiss();
+    if (uid === s.id) setTab("Профиль");
+    else visit(uid);
+  }
+  const { common, paper, line, ink, muted } = useTheme();
   const bottom = Math.max(6, useSafeAreaInsets().bottom);
   const [barHeight, setBarHeight] = useState(70);
   const wide = useWindowDimensions().width >= 790;
@@ -526,7 +500,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
       clearInterval(interval);
       listener.remove();
     };
-  }, [s]);
+  }, [s, friendRevision]);
   const [invite, setInvite] = useState(false);
   const [tab, setTab] = useState<Tab>("Лента");
   const [profile, setProfile] = useState<Details>();
@@ -636,7 +610,12 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
   return (
     <>
       {wide ? (
-        <View style={styles.top}>
+        <View
+          style={[
+            styles.top,
+            { backgroundColor: paper, borderBottomColor: line },
+          ]}
+        >
           <View style={[common.between, { width: "100%", maxWidth: 1040 }]}>
             <Brand />
             {navigation}
@@ -659,45 +638,57 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
           </Pressable>
         </View>
       )}
-      <TabInset.Provider value={wide ? 0 : barHeight + bottom}>
-        {tab === "Лента" && (
-          <Feed
-            s={s}
-            draft={draft}
-            setDraft={setDraft}
-            name={name}
-            avatar={profile?.avatar}
-            openFriends={() => {
-              setInvite(true);
-              setTab("Друзья");
-            }}
-          />
-        )}
-        {tab === "Друзья" && (
-          <Friends
-            s={s}
-            initialInvite={invite}
-            onCount={updateCount}
-            pending={pending}
-          />
-        )}
+      <OpenProfile.Provider value={openProfile}>
+        <TabInset.Provider value={wide ? 0 : barHeight + bottom}>
+          {tab === "Лента" && (
+            <Feed
+              s={s}
+              draft={draft}
+              setDraft={setDraft}
+              name={name}
+              avatar={profile?.avatar}
+              openFriends={() => {
+                setInvite(true);
+                setTab("Друзья");
+              }}
+            />
+          )}
+          {tab === "Друзья" && (
+            <Friends
+              s={s}
+              initialInvite={invite}
+              friendRevision={friendRevision}
+              onCount={updateCount}
+              pending={pending}
+            />
+          )}
 
-        {tab === "Группы" && (
-          <Groups s={s} name={name} avatar={profile?.avatar} />
-        )}
-        {tab === "Профиль" && (
-          <Profile
-            draft={draft}
-            setDraft={setDraft}
-            s={s}
-            exit={exit}
-            profile={profile}
-            saved={setProfile}
-            reload={loadProfile}
-            error={error}
-          />
-        )}
-      </TabInset.Provider>
+          {tab === "Группы" && (
+            <Groups s={s} name={name} avatar={profile?.avatar} />
+          )}
+          {tab === "Профиль" && (
+            <Profile
+              draft={draft}
+              setDraft={setDraft}
+              s={s}
+              exit={exit}
+              profile={profile}
+              settingsSaved={settingsSaved}
+              saved={setProfile}
+              reload={loadProfile}
+              error={error}
+            />
+          )}
+        </TabInset.Provider>
+      </OpenProfile.Provider>
+      {visitor !== undefined && (
+        <Visitor
+          uid={visitor}
+          s={s}
+          close={() => visit(undefined)}
+          changed={() => refreshFriends((n) => n + 1)}
+        />
+      )}
       {!wide && navigation}
     </>
   );
@@ -715,35 +706,49 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const done = React.useCallback(() => setPlaying(false), []);
   const [session, setSession] = useState<Session>();
+  const theme = session?.settings.light_theme ? themes.light : themes.dark;
+  const { accent, paper } = theme;
   if (!loaded && !fontError)
     return <ActivityIndicator style={{ flex: 1 }} color={accent} />;
   if (playing) return <Machine done={done} />;
   return (
-    <SafeAreaProvider>
-      <StatusBar barStyle="light-content" />
-      <SafeAreaView
-        edges={session ? ["top", "left", "right"] : undefined}
-        style={{ flex: 1, backgroundColor: paper }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <ThemeContext.Provider value={theme}>
+      <SafeAreaProvider>
+        <StatusBar barStyle={theme.light ? "dark-content" : "light-content"} />
+        <SafeAreaView
+          edges={session ? ["top", "left", "right"] : undefined}
           style={{ flex: 1, backgroundColor: paper }}
         >
-          {session ? (
-            <View style={{ flex: 1 }}>
-              <Home s={session} exit={() => setSession(undefined)} />
-            </View>
-          ) : (
-            <Auth
-              enter={(next) => {
-                setSession(next);
-                setPlaying(true);
-              }}
-            />
-          )}
-        </KeyboardAvoidingView>
-      </SafeAreaView>
-    </SafeAreaProvider>
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ flex: 1, backgroundColor: paper }}
+          >
+            {session ? (
+              <View style={{ flex: 1 }}>
+                <Home
+                  s={session}
+                  settingsSaved={(settings) =>
+                    setSession((current) =>
+                      current?.token === session.token
+                        ? { ...current, settings }
+                        : current,
+                    )
+                  }
+                  exit={() => setSession(undefined)}
+                />
+              </View>
+            ) : (
+              <Auth
+                enter={(next) => {
+                  setSession(next);
+                  setPlaying(true);
+                }}
+              />
+            )}
+          </KeyboardAvoidingView>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </ThemeContext.Provider>
   );
 }
 
@@ -772,11 +777,10 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   top: {
-    backgroundColor: paper,
     paddingHorizontal: 28,
     paddingVertical: 14,
     alignItems: "center",
-    borderBottomColor: line,
+
     borderBottomWidth: 1,
   },
 });

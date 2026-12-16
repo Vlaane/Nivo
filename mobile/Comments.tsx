@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PageScroll } from "./Page";
 import { Keyboard, Platform, ScrollView, Text, View } from "react-native";
-import { api, Session, Avatar, Btn, Field, common, line } from "./ui";
+import { useTheme, api, Session, Avatar, Btn, Field } from "./ui";
 
 export type Reply = {
   id: number;
@@ -22,6 +22,7 @@ export function Comments({
   update: (rows: Reply[]) => void;
   close: () => void;
 }) {
+  const { common, line } = useTheme();
   const [text, setText] = useState(""),
     [loading, setLoading] = useState(true),
     [sending, setSending] = useState(false),

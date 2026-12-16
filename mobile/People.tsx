@@ -1,6 +1,7 @@
+import { ProfileLink } from "./ProfileParts";
 import React, { useState, useEffect } from "react";
 import { Text, View, ActivityIndicator } from "react-native";
-import { api, Session, Avatar, Btn, Field, common, accent } from "./ui";
+import { useTheme, api, Session, Avatar, Btn, Field } from "./ui";
 type Person = {
   id: number;
   name: string;
@@ -16,6 +17,7 @@ export function People({
   reload: () => Promise<void>;
   revision: number;
 }) {
+  const { common, accent } = useTheme();
   const [term, type] = useState(""),
     [matches, set] = useState<Person[]>(),
     [error, fail] = useState("");
@@ -61,8 +63,10 @@ export function People({
         ) : (
           matches.map((p) => (
             <View key={p.id} style={common.row}>
-              <Avatar photo={p.avatar} name={p.name} />
-              <Text style={[common.label, { flex: 1 }]}>{p.name}</Text>
+              <ProfileLink id={p.id} name={p.name}>
+                <Avatar photo={p.avatar} name={p.name} />
+                <Text style={[common.label, { flex: 1 }]}>{p.name}</Text>
+              </ProfileLink>
               {p.relation ? (
                 <Text style={common.hint}>
                   {

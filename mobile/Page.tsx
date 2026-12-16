@@ -8,7 +8,7 @@ import {
   ScrollView,
   View,
 } from "react-native";
-import { accent, Btn, common, Title } from "./ui";
+import { useTheme, Btn, Title } from "./ui";
 
 export function Appear({
   children,
@@ -72,6 +72,7 @@ export function Page({
   reload?: () => Promise<void>;
   children: React.ReactNode;
 }) {
+  const { common, accent } = useTheme();
   const inset = React.useContext(TabInset);
   const page = useRef<ScrollView>(null);
   const content = useRef<View>(null);

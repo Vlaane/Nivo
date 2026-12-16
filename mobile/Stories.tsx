@@ -12,18 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
-import {
-  api,
-  Session,
-  Avatar,
-  Btn,
-  Box,
-  common,
-  ink,
-  paper,
-  accent,
-  font,
-} from "./ui";
+import { useTheme, api, Session, Avatar, Btn, Box, font } from "./ui";
 import { pickPhoto } from "./media";
 
 type Story = {
@@ -34,6 +23,7 @@ type Story = {
   owned: boolean;
 };
 export function Stories({ s, revision }: { s: Session; revision: number }) {
+  const { common, accent, paper, ink } = useTheme();
   const [rows, set] = useState<Story[]>([]),
     [error, fail] = useState(""),
     [edit, editing] = useState(false);
@@ -185,6 +175,7 @@ function StoryViewer({
   onError: (message: string) => void;
   onDeleted: () => void;
 }) {
+  const { common, ink } = useTheme();
   const [photo, setPhoto] = useState<string>();
   const [loaded, setLoaded] = useState(false);
   const progress = React.useRef(new Animated.Value(0)).current;
