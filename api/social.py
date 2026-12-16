@@ -1,8 +1,7 @@
 from groups import member
 import base64
-from io import BytesIO
+from photos import normalize
 from uuid import UUID
-from PIL import Image, ImageOps
 from fastapi import HTTPException, APIRouter
 from pydantic import BaseModel, Field, EmailStr, ConfigDict
 from core import DB, User
@@ -31,7 +30,7 @@ def invite(data: Invite, user: User, db: DB):
 @router.get("/friends")
 def friends(user: User, db: DB):
     return db.execute(
-        """SELECT f.id,a.name,f.accepted,f.recipient=%s AS incoming
+        """SELECT f.id,a.name,a.avatar,f.accepted,f.recipient=%s AS incoming
  FROM friends f JOIN names a ON a.id=CASE WHEN f.sender=%s THEN f.recipient ELSE f.sender END
  WHERE %s IN(f.sender,f.recipient) ORDER BY f.id DESC""",
         (user, user, user),
@@ -68,21 +67,6 @@ class Post(Message):
     photo: str | None = Field(default=None, max_length=8000000)
 
 
-def normalize(photo):
-    try:
-        with Image.open(
-            BytesIO(base64.b64decode(photo, validate=True)), formats=["JPEG", "PNG"]
-        ) as img:
-            if img.width * img.height > 20000000:
-                raise ValueError()
-            img.thumbnail((1280, 1280))
-            out = BytesIO()
-            ImageOps.exif_transpose(img).convert("RGB").save(out, "JPEG", quality=82)
-            return out.getvalue()
-    except (OSError, ValueError, Image.DecompressionBombError):
-        raise HTTPException(422, "Не удалось открыть фото")
-
-
 @router.post("/posts")
 def publish(data: Post, user: User, db: DB):
     if data.community_id is not None:
@@ -112,10 +96,10 @@ def feed(
     if community_id is not None:
         member(db, user, community_id)
     rows = db.execute(
-        """SELECT p.id,p.text,p.photo,p.created_at,a.name,p.author=v.viewer AS owned,
+        """SELECT p.id,p.text,p.photo,p.created_at,a.name,a.avatar,p.author=v.viewer AS owned,
  (SELECT count(*) FROM likes WHERE post=p.id) AS likes,
  EXISTS(SELECT FROM likes WHERE post=p.id AND author=%s) AS liked,
- ARRAY(SELECT json_build_object('id',c.id,'name',u.name,'text',c.text) FROM comments c
+ ARRAY(SELECT json_build_object('id',c.id,'name',u.name,'avatar',u.avatar,'text',c.text) FROM comments c
  JOIN names u ON u.id=c.author WHERE c.post=p.id ORDER BY c.id) AS comments
  FROM post_access v JOIN posts p ON p.id=v.post_id JOIN names a ON p.author=a.id
  WHERE v.viewer=%s AND p.community_id IS NOT DISTINCT FROM %s AND p.id<%s AND (NOT %s OR p.author=v.viewer)
@@ -167,7 +151,7 @@ def delete_post(pid: int, user: User, db: DB):
 def thread(pid: int, user: User, db: DB):
     visible(db, user, pid)
     return db.execute(
-        """SELECT c.id,a.name,c.text FROM comments c JOIN names a ON c.author=a.id
+        """SELECT c.id,a.name,a.avatar,c.text FROM comments c JOIN names a ON c.author=a.id
     WHERE c.post=%s ORDER BY c.id""",
         (pid,),
     ).fetchall()
@@ -179,7 +163,7 @@ def comment(pid: int, data: Message, user: User, db: DB):
     return db.execute(
         """WITH added AS (
         INSERT INTO comments(post,author,text) VALUES(%s,%s,%s) RETURNING id,author,text)
-        SELECT c.id,a.name,c.text FROM added c JOIN names a ON a.id=c.author""",
+        SELECT c.id,a.name,a.avatar,c.text FROM added c JOIN names a ON a.id=c.author""",
         (pid, user, data.text),
     ).fetchone()
 
@@ -191,7 +175,7 @@ def people(q: str, user: User, db: DB):
         return []
     # The local PostgreSQL cluster uses C collation. Fold Cyrillic explicitly.
     return db.execute(
-        """SELECT a.id,a.name,
+        """SELECT a.id,a.name,a.avatar,
         CASE WHEN f.accepted THEN 'friends' WHEN f.sender=%s THEN 'sent'
         WHEN f.recipient=%s THEN 'incoming' END AS relation
         FROM names a LEFT JOIN friends f ON
@@ -218,27 +202,25 @@ def invite_person(uid: int, user: User, db: DB):
 
 
 class Story(BaseModel):
-    text: str = Field(default="", max_length=280)
-    photo: str | None = Field(default=None, max_length=8000000)
+    photo: str = Field(min_length=1, max_length=8000000)
 
 
 @router.post("/stories", status_code=201)
 def add_story(data: Story, db: DB, user: User):
-    if not data.text.strip() and not data.photo:
-        raise HTTPException(422, "Добавьте фото или текст")
+    photo = normalize(data.photo)
     db.execute("DELETE FROM stories WHERE expires<=now()")
     return db.execute(
-        "INSERT INTO stories(author,text,photo) VALUES(%s,%s,%s) RETURNING id",
-        (user, data.text.strip(), normalize(data.photo) if data.photo else None),
+        "INSERT INTO stories(author,text,photo) VALUES(%s,'',%s) RETURNING id",
+        (user, photo),
     ).fetchone()
 
 
 @router.get("/stories")
 def stories(db: DB, user: User):
     return db.execute(
-        """SELECT s.id,n.name,s.author=%s AS owned,s.text,s.expires,s.photo IS NOT NULL AS has_photo
+        """SELECT s.id,n.name,n.avatar,s.author=%s AS owned,s.expires
     FROM stories s JOIN audience v USING(author) JOIN names n ON n.id=s.author
-    WHERE v.viewer=%s AND s.expires>now() ORDER BY s.id DESC""",
+    WHERE v.viewer=%s AND s.expires>now() AND s.photo IS NOT NULL ORDER BY s.id DESC""",
         (user, user),
     ).fetchall()
 

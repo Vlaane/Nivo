@@ -1,3 +1,4 @@
+from photos import profile_image
 from secrets import randbelow
 from uuid import UUID, uuid4
 from fastapi.responses import JSONResponse
@@ -49,6 +50,8 @@ class Credentials(BaseModel):
 
 
 class Profile(BaseModel):
+    avatar: str | None = Field(default=None, max_length=8000000)
+    cover: str | None = Field(default=None, max_length=8000000)
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=60)
     bio: str = Field(max_length=400)
@@ -156,7 +159,7 @@ Owner = Annotated[int, Depends(owner)]
 @app.get("/profiles/{uid}")
 def profile(db: DB, user: Owner):
     return db.execute(
-        "SELECT name,bio,city,occupation,interests,surname FROM accounts WHERE id=%s",
+        "SELECT name,bio,city,occupation,interests,surname,avatar,cover FROM accounts WHERE id=%s",
         (user,),
     ).fetchone()
 
@@ -164,7 +167,9 @@ def profile(db: DB, user: Owner):
 @app.put("/profiles/{uid}")
 def update(data: Profile, db: DB, user: Owner):
     db.execute(
-        "UPDATE accounts SET name=%s,bio=%s,city=%s,occupation=%s,interests=%s,surname=%s WHERE id=%s",
+        """UPDATE accounts SET name=%s,bio=%s,city=%s,occupation=%s,interests=%s,surname=%s,
+        avatar=CASE WHEN %s THEN %s ELSE avatar END,
+        cover=CASE WHEN %s THEN %s ELSE cover END WHERE id=%s""",
         (
             data.name,
             data.bio,
@@ -172,7 +177,11 @@ def update(data: Profile, db: DB, user: Owner):
             data.occupation,
             data.interests,
             data.surname,
+            "avatar" in data.model_fields_set,
+            profile_image(data.avatar, 192),
+            "cover" in data.model_fields_set,
+            profile_image(data.cover, 1280),
             user,
         ),
     )
-    return data
+    return profile(db, user)

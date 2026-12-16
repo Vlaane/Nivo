@@ -79,6 +79,8 @@ def test_profile():
         occupation="Дизайнер",
         interests="Кино",
         surname="Соколова",
+        avatar=None,
+        cover=None,
     )
     assert client.put(path, json=profile, headers=a).is_success
     assert client.put(path, json=dict(profile, name="Б"), headers=b).status_code == 403
@@ -262,9 +264,12 @@ def test_search_and_story():
     result = client.get(
         "/people", headers=b, params={"q": "ОЗЁРОВА" + suffix + " алё"}
     ).json()
-    assert result == [dict(id=uid, name="Алёна Озёрова" + suffix, relation=None)]
+    assert result == [
+        dict(id=uid, name="Алёна Озёрова" + suffix, avatar=None, relation=None)
+    ]
     buf = io.BytesIO()
     Image.new("RGB", (4, 3)).save(buf, "JPEG")
+    assert client.post("/stories", headers=a, json={"text": "hello"}).status_code == 422
     sid = client.post(
         "/stories",
         headers=a,

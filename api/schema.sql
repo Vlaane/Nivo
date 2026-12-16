@@ -67,5 +67,7 @@ CREATE OR REPLACE VIEW post_access AS
  SELECT p.id AS post_id,v.viewer FROM posts p JOIN audience v ON p.author=v.author
  WHERE p.community_id IS NULL
  UNION ALL SELECT p.id,m.member_id FROM posts p JOIN memberships m USING(community_id);
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS avatar text;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS cover text;
 CREATE OR REPLACE VIEW names AS
- SELECT id,trim(name||' '||surname) AS name FROM accounts;
+ SELECT id,trim(name||' '||surname) AS name,avatar FROM accounts;
