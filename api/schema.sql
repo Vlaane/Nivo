@@ -42,3 +42,7 @@ CREATE TABLE IF NOT EXISTS email_challenges (
     issued timestamptz NOT NULL DEFAULT now(),
     attempts int NOT NULL DEFAULT 0
 );
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT '';
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS occupation text NOT NULL DEFAULT '';
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS interests text NOT NULL DEFAULT '';

@@ -72,7 +72,13 @@ def test_profile():
         client.post("/login", json=dict(data, password="incorrect")).status_code == 401
     )
     assert client.get(path).status_code == 401
-    profile = dict(name="Анна", bio="Калининград")
+    profile = dict(
+        name="Анна",
+        bio="Привет",
+        city="Калининград",
+        occupation="Дизайнер",
+        interests="Кино",
+    )
     assert client.put(path, json=profile, headers=a).is_success
     assert client.put(path, json=dict(profile, name="Б"), headers=b).status_code == 403
     assert client.get(path, headers=b).status_code == 403
@@ -140,7 +146,26 @@ def test_social():
     assert len(client.get("/feed", headers=a).json()) == 2
     own = client.get("/feed?mine=true", headers=a).json()
     assert [entry["id"] for entry in own] == [pid]
-    assert own[0]["created_at"]
+    assert own[0]["created_at"] and own[0]["owned"]
+    assert not client.get("/feed", headers=b).json()[1]["owned"]
+    assert client.delete(path, headers=b).status_code == 403
+    assert client.get(path + "/comments", headers=c).status_code == 403
+    assert (
+        client.post(path + "/comments", headers=b, json={"text": "  "}).status_code
+        == 422
+    )
+    added = client.post(path + "/comments", headers=b, json={"text": "Второй"})
+    assert added.status_code == 201
+    assert client.get(path + "/comments", headers=a).json() == item["comments"] + [
+        added.json()
+    ]
+    assert client.delete(path, headers=a).status_code == 204
+    assert client.get("/feed?mine=true", headers=a).json() == []
+    assert all(row["id"] != pid for row in client.get("/feed", headers=b).json())
+    assert (
+        client.post(path + "/comments", headers=b, json={"text": "Ещё"}).status_code
+        == 403
+    )
     assert client.get(f"/feed?mine=true&before={pid}", headers=a).json() == []
 
 

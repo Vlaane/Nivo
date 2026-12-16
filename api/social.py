@@ -100,10 +100,10 @@ def publish(data: Post, user: User, db: DB):
 @router.get("/feed")
 def feed(user: User, db: DB, before: int | None = None, mine: bool = False):
     rows = db.execute(
-        """SELECT p.id,p.text,p.photo,p.created_at,a.name,
+        """SELECT p.id,p.text,p.photo,p.created_at,a.name,p.author=v.viewer AS owned,
  (SELECT count(*) FROM likes WHERE post=p.id) AS likes,
  EXISTS(SELECT FROM likes WHERE post=p.id AND author=%s) AS liked,
- ARRAY(SELECT json_build_object('name',u.name,'text',c.text) FROM comments c
+ ARRAY(SELECT json_build_object('id',c.id,'name',u.name,'text',c.text) FROM comments c
  JOIN accounts u ON u.id=c.author WHERE c.post=p.id ORDER BY c.id) AS comments
  FROM audience v JOIN posts p ON p.author=v.author JOIN accounts a ON p.author=a.id
  WHERE v.viewer=%s AND p.id<%s AND (NOT %s OR p.author=v.viewer)
@@ -119,7 +119,7 @@ def feed(user: User, db: DB, before: int | None = None, mine: bool = False):
 def visible(db, user, pid):
     if (
         db.execute(
-            "SELECT 1 FROM posts JOIN audience USING(author) WHERE viewer=%s AND id=%s",
+            "SELECT 1 FROM posts JOIN audience USING(author) WHERE viewer=%s AND id=%s FOR KEY SHARE OF posts",
             (user, pid),
         ).fetchone()
         is None
@@ -139,10 +139,34 @@ def unlike(pid: int, user: User, db: DB):
     db.execute("DELETE FROM likes WHERE post=%s AND author=%s", (pid, user))
 
 
-@router.post("/posts/{pid}/comments")
+@router.delete("/posts/{pid}", status_code=204)
+def delete_post(pid: int, user: User, db: DB):
+    owned = db.execute(
+        "SELECT id FROM posts WHERE id=%s AND author=%s FOR UPDATE", (pid, user)
+    ).fetchone()
+    if not owned:
+        raise HTTPException(403, "Удалять можно только свои публикации")
+    db.execute("DELETE FROM comments WHERE post=%s", (pid,))
+    db.execute("DELETE FROM likes WHERE post=%s", (pid,))
+    db.execute("DELETE FROM posts WHERE id=%s AND author=%s", (pid, user))
+
+
+@router.get("/posts/{pid}/comments")
+def thread(pid: int, user: User, db: DB):
+    visible(db, user, pid)
+    return db.execute(
+        """SELECT c.id,a.name,c.text FROM comments c JOIN accounts a ON c.author=a.id
+    WHERE c.post=%s ORDER BY c.id""",
+        (pid,),
+    ).fetchall()
+
+
+@router.post("/posts/{pid}/comments", status_code=201)
 def comment(pid: int, data: Message, user: User, db: DB):
     visible(db, user, pid)
-    db.execute(
-        "INSERT INTO comments(post,author,text) VALUES(%s,%s,%s)",
+    return db.execute(
+        """WITH added AS (
+        INSERT INTO comments(post,author,text) VALUES(%s,%s,%s) RETURNING id,author,text)
+        SELECT c.id,a.name,c.text FROM added c JOIN accounts a ON a.id=c.author""",
         (pid, user, data.text),
-    )
+    ).fetchone()

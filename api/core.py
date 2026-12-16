@@ -52,6 +52,9 @@ class Profile(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=60)
     bio: str = Field(max_length=400)
+    city: str = Field(default="", max_length=80)
+    occupation: str = Field(default="", max_length=100)
+    interests: str = Field(default="", max_length=200)
 
 
 def session(db, uid):
@@ -151,12 +154,15 @@ Owner = Annotated[int, Depends(owner)]
 
 @app.get("/profiles/{uid}")
 def profile(db: DB, user: Owner):
-    return db.execute("SELECT name,bio FROM accounts WHERE id=%s", (user,)).fetchone()
+    return db.execute(
+        "SELECT name,bio,city,occupation,interests FROM accounts WHERE id=%s", (user,)
+    ).fetchone()
 
 
 @app.put("/profiles/{uid}")
 def update(data: Profile, db: DB, user: Owner):
     db.execute(
-        "UPDATE accounts SET name=%s,bio=%s WHERE id=%s", (data.name, data.bio, user)
+        "UPDATE accounts SET name=%s,bio=%s,city=%s,occupation=%s,interests=%s WHERE id=%s",
+        (data.name, data.bio, data.city, data.occupation, data.interests, user),
     )
     return data
