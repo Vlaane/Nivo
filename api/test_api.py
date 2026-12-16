@@ -2,13 +2,55 @@ from fastapi.testclient import TestClient
 from main import app
 from uuid import uuid4
 
+import pytest
+import core
+
 client = TestClient(app)
+codes = {}
+
+
+@pytest.fixture(autouse=True)
+def capture(monkeypatch):
+    codes.clear()
+    monkeypatch.setattr(
+        core, "deliver", lambda email, code: codes.update({email: code})
+    )
+
+
+def test_challenge():
+    data = dict(email=f"{uuid4()}@example.org", password="test-pass")
+    start = client.post("/register", json=data)
+    assert start.status_code == 202 and "token" not in start.json()
+    assert client.post("/register", json=data).status_code == 429
+    assert client.post("/login", json=data).status_code == 401
+    code = codes[data["email"]]
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        assert (
+            client.post("/verify", json=dict(start.json(), code=wrong)).status_code
+            == 400
+        )
+    assert client.post("/verify", json=dict(start.json(), code=code)).status_code == 400
+
+
+def test_mail_failure(monkeypatch):
+    def offline(*args):
+        raise core.HTTPException(503, "offline")
+
+    data = dict(email=f"{uuid4()}@example.org", password="test-pass")
+    monkeypatch.setattr(core, "deliver", offline)
+    assert client.post("/register", json=data).status_code == 503
+    assert client.post("/login", json=data).status_code == 401
 
 
 def account():
     data = dict(email=f"{uuid4()}@example.org", password="test-pass")
     result = client.post("/register", json=data)
-    assert result.status_code == 201, result.text
+    assert result.status_code == 202, result.text
+    payload = dict(result.json(), code=codes[data["email"]])
+    result = client.post("/verify", json=payload)
+    assert result.is_success, result.text
+    assert client.post("/verify", json=payload).status_code == 400
     return (
         data,
         {"Authorization": "Bearer " + result.json()["token"]},
@@ -108,7 +150,9 @@ def test_dismiss_pending_request():
     _, other, _ = account()
 
     def request_path():
-        response = client.post("/friends", headers=b, json={"email": recipient["email"]})
+        response = client.post(
+            "/friends", headers=b, json={"email": recipient["email"]}
+        )
         return f"/friends/{response.json()['id']}"
 
     path = request_path()
@@ -123,3 +167,30 @@ def test_dismiss_pending_request():
     assert client.put(path, headers=a).is_success
     assert client.delete(path, headers=b).status_code == 404
     assert client.get("/friends", headers=a).json()[0]["accepted"]
+
+
+def test_expiry_resend_and_existing_account():
+    import os
+    import psycopg
+
+    data, headers, uid = account()
+
+    def sql(query, param):
+        with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+            db.execute(query, (param,))
+
+    sql("UPDATE accounts SET verified_at=NULL WHERE id=%s", uid)
+    assert client.get(f"/profiles/{uid}", headers=headers).status_code == 401
+    first = client.post("/login", json=data).json()
+    payload = dict(first, code=codes[data["email"]])
+    sql(
+        "UPDATE email_challenges SET issued=now()-interval '11 minutes' WHERE email=%s",
+        data["email"],
+    )
+    assert client.post("/verify", json=payload).status_code == 400
+    second = client.post("/login", json=data).json()
+    assert first["challenge"] != second["challenge"]
+    assert client.post("/verify", json=payload).status_code == 400
+    valid = client.post("/verify", json=dict(second, code=codes[data["email"]]))
+    assert valid.json()["id"] == uid
+    assert client.get(f"/profiles/{uid}", headers=headers).status_code == 401

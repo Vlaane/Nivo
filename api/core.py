@@ -1,3 +1,7 @@
+from secrets import randbelow
+from uuid import UUID, uuid4
+from fastapi.responses import JSONResponse
+from mailbox_local import deliver
 import os
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -9,7 +13,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
-app = FastAPI(title="SocialApp")
+app = FastAPI(title="Nivo")
 hasher = PasswordHash.recommended()
 
 
@@ -28,7 +32,7 @@ def digest(token):
 
 def current(auth: Auth, db: DB):
     row = db.execute(
-        "SELECT owner_id FROM sessions WHERE digest=%s AND expires>now()",
+        "SELECT owner_id FROM sessions JOIN accounts ON accounts.id=sessions.owner_id WHERE verified_at IS NOT NULL AND digest=%s AND expires>now()",
         (digest(auth.credentials),),
     ).fetchone()
     if not row:
@@ -58,30 +62,82 @@ def session(db, uid):
     return dict(token=token, id=uid)
 
 
-@app.post("/register", status_code=201)
-def register(data: Credentials, db: DB):
-    record = db.execute(
-        "INSERT INTO accounts(email,password_hash) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING id",
-        (data.email.lower(), hasher.hash(data.password)),
+def challenge(db, email, password_hash):
+    key = uuid4()
+    code = f"{randbelow(1000000):06d}"
+    row = db.execute(
+        """INSERT INTO email_challenges(email,challenge,password_hash,code_hash)
+    VALUES(%s,%s,%s,%s) ON CONFLICT(email) DO UPDATE SET
+    challenge=excluded.challenge,password_hash=excluded.password_hash,code_hash=excluded.code_hash,issued=now(),attempts=0
+    WHERE email_challenges.issued <= now()-interval '60 seconds'
+    RETURNING challenge""",
+        (email, key, password_hash, hasher.hash(code)),
     ).fetchone()
-    if not record:
-        raise HTTPException(409, "Этот email уже зарегистрирован")
-    return session(db, record["id"])
+    if not row:
+        raise HTTPException(429, "Повторите запрос через минуту")
+    deliver(email, code)
+    return {"challenge": str(key)}
+
+
+@app.post("/register", status_code=202)
+def register(data: Credentials, db: DB):
+    email = data.email.lower()
+    if db.execute("SELECT id FROM accounts WHERE email=%s", (email,)).fetchone():
+        raise HTTPException(409, "Этот email уже зарегистрирован. Выберите вход.")
+    return challenge(db, email, hasher.hash(data.password))
+
+
+class Confirmation(BaseModel):
+    challenge: UUID
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+@app.post("/verify")
+def verify(data: Confirmation, db: DB):
+    row = db.execute(
+        """UPDATE email_challenges SET attempts=attempts+1
+        WHERE challenge=%s AND issued>now()-interval '10 minutes' AND attempts<5
+        RETURNING email,password_hash,code_hash""",
+        (data.challenge,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(400, "Запросите новый код")
+    if not hasher.verify(data.code, row["code_hash"]):
+        # Keep the attempt count on a rejected confirmation.
+        return JSONResponse(status_code=400, content={"detail": "Неверный код"})
+    account = db.execute(
+        """INSERT INTO accounts(email,password_hash,verified_at)
+        VALUES(%s,%s,now()) ON CONFLICT(email) DO UPDATE SET verified_at=now()
+        WHERE accounts.verified_at IS NULL AND accounts.password_hash=excluded.password_hash
+        RETURNING id""",
+        (row["email"], row["password_hash"]),
+    ).fetchone()
+    if not account:
+        raise HTTPException(409, "Войдите заново")
+    db.execute("DELETE FROM email_challenges WHERE challenge=%s", (data.challenge,))
+    db.execute("DELETE FROM sessions WHERE owner_id=%s", (account["id"],))
+    return session(db, account["id"])
 
 
 @app.post("/login")
 def login(data: Credentials, db: DB):
     record = db.execute(
-        "SELECT id,password_hash FROM accounts WHERE email=%s", (data.email.lower(),)
+        "SELECT id,password_hash,verified_at FROM accounts WHERE email=%s",
+        (data.email.lower(),),
     ).fetchone()
     if not record or not hasher.verify(data.password, record["password_hash"]):
         raise HTTPException(401, "Проверьте email и пароль")
+    if not record["verified_at"]:
+        return challenge(db, data.email.lower(), record["password_hash"])
     return session(db, record["id"])
 
 
 @app.post("/logout")
 def logout(db: DB, auth: Auth, user: User):
-    db.execute("DELETE FROM sessions WHERE digest=%s", (digest(auth.credentials),))
+    db.execute(
+        "DELETE FROM sessions WHERE digest=%s",
+        (digest(auth.credentials),),
+    )
 
 
 def owner(uid: int, user: User):

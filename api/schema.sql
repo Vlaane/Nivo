@@ -32,3 +32,13 @@ CREATE OR REPLACE VIEW audience AS
  SELECT id AS viewer,id AS author FROM accounts
  UNION ALL SELECT sender,recipient FROM friends WHERE accepted
  UNION ALL SELECT recipient,sender FROM friends WHERE accepted;
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS verified_at timestamptz;
+CREATE TABLE IF NOT EXISTS email_challenges (
+    email text PRIMARY KEY,
+    challenge uuid UNIQUE NOT NULL,
+    password_hash text NOT NULL,
+    code_hash text NOT NULL,
+    issued timestamptz NOT NULL DEFAULT now(),
+    attempts int NOT NULL DEFAULT 0
+);
