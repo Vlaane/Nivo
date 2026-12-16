@@ -1,10 +1,11 @@
 {
   "expo": {
-    "name": "SocialApp",
+    "name": "Nivo",
+    "icon": "./assets/icon.png",
     "slug": "socialapp",
     "version": "1.0.0",
-    "userInterfaceStyle": "light",
-    "web": { "bundler": "metro", "favicon": "./assets/coast.png" },
+    "userInterfaceStyle": "dark",
+    "web": { "bundler": "metro", "favicon": "./assets/icon.png" },
     "plugins": [
       [
         "expo-image-picker",

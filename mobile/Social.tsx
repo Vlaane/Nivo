@@ -1,3 +1,4 @@
+import { Card } from "./Moments";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View, Text, Image, Pressable } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -13,9 +14,13 @@ import {
   Field,
   Btn,
   common,
-  line,
   muted,
-  blue,
+  accent,
+  Glass,
+  tint,
+  serif,
+  Landscape,
+  ink,
 } from "./ui";
 
 type Props = { s: Session };
@@ -46,7 +51,7 @@ function Header({
   return (
     <View style={common.between}>
       <Title>{title}</Title>
-      <Btn compact soft icon="refresh-outline" label="Обновить" run={reload} />
+      <Btn compact soft icon="refresh" label="Обновить" run={reload} />
     </View>
   );
 }
@@ -95,9 +100,28 @@ export function Friends({ s }: Props) {
   return (
     <>
       <Header title="Друзья" reload={load} />
+      <View
+        style={[
+          common.row,
+          { padding: 16, borderRadius: 18, backgroundColor: "#202944" },
+        ]}
+      >
+        <Image
+          source={require("./assets/mark.png")}
+          style={{ width: 64, height: 64 }}
+        />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Text style={{ fontFamily: serif, fontSize: 21, color: ink }}>
+            Ваш круг{list ? " · " + list.filter((f) => f.accepted).length : ""}
+          </Text>
+          <Text style={[common.hint, { color: "#b3dcff" }]}>
+            Ваши записи видят только друзья.
+          </Text>
+        </View>
+      </View>
       <Box>
         <Field
-          label="Добавить друга"
+          label="Пригласить в свой круг"
           placeholder="Email друга"
           value={email}
           onChangeText={setEmail}
@@ -110,11 +134,11 @@ export function Friends({ s }: Props) {
       {error ? (
         <Text style={common.error}>{error}</Text>
       ) : !list ? (
-        <ActivityIndicator color={blue} />
+        <ActivityIndicator color={accent} />
       ) : (
         !list.length && (
           <Text style={common.hint}>
-            Введите адрес, который друг указал при регистрации в SocialApp.
+            Укажите почту, с которой друг зарегистрировался в «Nivo».
           </Text>
         )
       )}
@@ -123,7 +147,7 @@ export function Friends({ s }: Props) {
           people &&
           people.length > 0 && (
             <View key={title} style={{ gap: 10 }}>
-              <Text style={[common.label, { fontSize: 18 }]}>
+              <Text style={[common.label, { fontFamily: serif, fontSize: 20 }]}>
                 {title} · {people.length}
               </Text>
               {people.map((friend) => (
@@ -219,6 +243,7 @@ function Composer({
   name,
   reload,
 }: ComposerProps & { reload: () => Promise<void> }) {
+  const [studio, show] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [choosing, setChoosing] = useState(false);
   function edit(update: Partial<Pick<Draft, "text" | "photo">>) {
@@ -258,10 +283,24 @@ function Composer({
       setPublishing(false);
     }
   }
+  if (studio)
+    return (
+      <Box>
+        <Card
+          name={name}
+          text={draft.text}
+          close={() => show(false)}
+          attach={(photo, phrase) => {
+            edit({ photo, text: draft.text.trim() ? draft.text : phrase });
+            show(false);
+          }}
+        />
+      </Box>
+    );
   return (
     <Box>
       <View style={common.row}>
-        <Avatar name={name} size={36} />
+        <Avatar name={name} size={38} />
         <Text style={[common.label, { flex: 1 }]} numberOfLines={1}>
           {name}
         </Text>
@@ -276,7 +315,7 @@ function Composer({
         editable={!publishing}
         onChangeText={(text) => edit({ text })}
         autoCapitalize="sentences"
-        style={{ minHeight: 70 }}
+        style={{ minHeight: 62 }}
         maxLength={2000}
       />
       {draft.photo && <Photo src={draft.photo} />}
@@ -289,7 +328,26 @@ function Composer({
           disabled={publishing}
           run={draft.photo ? () => edit({ photo: undefined }) : choose}
         />
-        <Btn compact label="Опубликовать" disabled={choosing} run={publish} />
+        {!draft.photo && (
+          <Btn
+            compact
+            soft
+            icon="layers-outline"
+            label="Карточка"
+            disabled={choosing || publishing}
+            run={() => show(true)}
+          />
+        )}
+      </View>
+      <View>
+        {" "}
+        <Btn
+          compact
+          icon="arrow-up-outline"
+          label="Опубликовать"
+          disabled={choosing || !draft.text.trim()}
+          run={publish}
+        />
       </View>
     </Box>
   );
@@ -332,7 +390,14 @@ function Entry({
           )}
         </View>
       </View>
-      <Text style={common.body}>{item.text}</Text>
+      <Text
+        style={[
+          common.body,
+          !item.photo && { fontFamily: serif, fontSize: 21, lineHeight: 29 },
+        ]}
+      >
+        {item.text}
+      </Text>
       {item.photo && <Photo src={item.photo} />}
       <View style={common.row}>
         <Btn
@@ -370,7 +435,16 @@ function Entry({
       {comments.map((c, index) => (
         <Text
           key={index}
-          style={[common.body, { fontSize: 15, lineHeight: 21 }]}
+          style={[
+            common.body,
+            {
+              fontSize: 15,
+              lineHeight: 21,
+              borderLeftWidth: 3,
+              borderLeftColor: "#94b9ff",
+              paddingLeft: 12,
+            },
+          ]}
         >
           <Text style={common.label}>{c.name} </Text>
           {c.text}
@@ -402,51 +476,13 @@ function Entry({
 
 function EmptyFeed({ openFriends }: { openFriends: () => void }) {
   return (
-    <View style={{ alignItems: "center", paddingVertical: 26, gap: 12 }}>
-      <View
-        style={{
-          width: 104,
-          height: 78,
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <View
-          style={{
-            position: "absolute",
-            width: 104,
-            height: 44,
-            borderColor: "#9DB1FF",
-            borderWidth: 1,
-            borderRadius: 40,
-            transform: [{ rotate: "-24deg" }],
-          }}
-        />
-        <View
-          style={{
-            width: 68,
-            height: 68,
-            borderRadius: 34,
-            backgroundColor: "#DFE6FF",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Ionicons name="people" color={blue} size={35} />
-        </View>
-        <View
-          style={{
-            position: "absolute",
-            right: 5,
-            top: 4,
-            width: 13,
-            height: 13,
-            borderRadius: 7,
-            backgroundColor: "#FFB644",
-          }}
-        />
+    <View style={{ alignItems: "center", paddingVertical: 8, gap: 12 }}>
+      <View style={{ width: 200 }}>
+        <Landscape />
       </View>
-      <Text style={[common.label, { fontSize: 19 }]}>Пока здесь тихо</Text>
+      <Text style={{ fontFamily: serif, color: ink, fontSize: 23 }}>
+        Пока здесь тихо
+      </Text>
       <Text style={[common.hint, { textAlign: "center", maxWidth: 260 }]}>
         Добавьте друзей, чтобы видеть их записи и делиться своими.
       </Text>
@@ -496,9 +532,15 @@ export function Feed({
       <View
         style={[
           common.row,
-          { gap: 20, borderBottomWidth: 1, borderColor: line },
+          {
+            gap: 4,
+            padding: 4,
+            borderRadius: 30,
+            backgroundColor: "transparent",
+          },
         ]}
       >
+        <Glass />
         {["Все записи", "Мои записи"].map((label, index) => {
           const selected = mine === (index === 1);
           return (
@@ -508,8 +550,10 @@ export function Feed({
               accessibilityState={{ selected }}
               style={{
                 paddingVertical: 10,
-                borderBottomWidth: 3,
-                borderColor: selected ? blue : "transparent",
+                flex: 1,
+                alignItems: "center",
+                borderRadius: 28,
+                backgroundColor: selected ? tint : "transparent",
               }}
               onPress={() => {
                 if (selected) return;
@@ -521,7 +565,7 @@ export function Feed({
                 setLoading(true);
               }}
             >
-              <Text style={[common.label, { color: selected ? blue : muted }]}>
+              <Text style={[common.label, { color: selected ? ink : muted }]}>
                 {label}
               </Text>
             </Pressable>
@@ -546,7 +590,7 @@ export function Feed({
         />
       ))}
       {loading ? (
-        <ActivityIndicator color={blue} />
+        <ActivityIndicator color={accent} />
       ) : (
         more && <Btn soft label="Ещё" run={() => load(items)} />
       )}

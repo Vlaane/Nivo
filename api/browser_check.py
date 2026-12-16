@@ -5,6 +5,8 @@ from uuid import uuid4
 from pathlib import Path
 from PIL import Image
 import tempfile
+import re
+import httpx
 
 errors = []
 out = Path("docs/lean-mvp/screens")
@@ -30,10 +32,21 @@ def register(browser, name):
     p.get_by_placeholder("Email").wait_for()
     if name == "Анна":
         shot(p, "login")
+        assert p.get_by_text("Создать аккаунт").bounding_box()["y"] < 795
     email = str(uuid4()) + "@example.org"
     p.get_by_placeholder("Email").fill(email)
     p.get_by_placeholder("От 8 символов").fill("example-123")
     click(p, "Создать аккаунт")
+    p.get_by_placeholder("6 цифр").wait_for()
+    inbox = "http://127.0.0.1:8025/api/v1"
+    messages = httpx.get(inbox + "/messages", trust_env=False).json()["messages"]
+    message = next(m for m in messages if m["To"][0]["Address"] == email)
+    body = httpx.get(inbox + "/message/" + message["ID"], trust_env=False).json()[
+        "Text"
+    ]
+    code = re.search(r"\b[0-9]{6}\b", body).group()
+    p.get_by_placeholder("6 цифр").fill(code)
+    click(p, "Подтвердить")
     p.get_by_text("Машина времени").wait_for()
     if name == "Анна":
         shot(p, "time")
@@ -42,15 +55,25 @@ def register(browser, name):
     p.get_by_placeholder("Имя").fill(name)
     click(p, "Сохранить")
     p.get_by_text("Сохранено").wait_for()
+    if name == "Анна":
+        shot(p, "profile")
     return p, email
 
 
 with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     browser = pw.chromium.launch(channel="chrome")
     a, email = register(browser, "Анна")
+    click(a, "Лента")
+    assert a.get_by_role("tab", name="Карточка").count() == 0
     click(a, "Карточка")
     assert a.get_by_placeholder("Имя").input_value() == "Анна"
+    a.get_by_text("Студия карточек").evaluate(
+        "el=>el.closest('div').parentElement.parentElement.scrollIntoView({block:'start'})"
+    )
     shot(a, "card")
+    click(a, "История")
+    click(a, "Плакат")
+    click(a, "Цитата")
     click(a, "Лагуна")
     with a.expect_download() as download:
         click(a, "Скачать PNG")
@@ -58,7 +81,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     download.value.save_as(path)
     with Image.open(path) as card:
         assert card.getpixel((4, 4))[:3] == (7, 92, 105)
-    click(a, "Лента")
+    click(a, "Открытка")
+    click(a, "Вставить в запись")
+    a.get_by_text("Убрать", exact=True).wait_for()
+    assert a.get_by_placeholder("Что нового?").input_value() == "Моя первая прогулка"
+    click(a, "Опубликовать")
+    a.get_by_text("Моя первая прогулка", exact=True).wait_for()
     a.get_by_placeholder("Что нового?").fill("Сегодня гуляли у моря")
     with a.expect_file_chooser() as picker:
         click(a, "Фото")
@@ -90,6 +118,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(b, "Отправить заявку")
     b.get_by_text("Заявка отправлена").wait_for()
     click(a, "Обновить")
+    shot(a, "friends")
     click(a, "Принять")
     a.get_by_text("Вы друзья").wait_for()
     click(b, "Лента")
@@ -98,13 +127,16 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     b.get_by_text("Здесь будут ваши публикации.").wait_for()
     assert not b.get_by_text("Сегодня гуляли у моря").count()
     click(b, "Все записи")
-    b.get_by_role("button", name="Поставить лайк").click()
+    b.get_by_role("button", name="Поставить лайк").first.click()
     b.get_by_role("button", name="Убрать лайк").wait_for()
-    b.get_by_placeholder("Комментарий").fill("В следующий раз я с вами!")
+    b.get_by_placeholder("Комментарий").first.fill("В следующий раз я с вами!")
     b.get_by_role("button", name="Отправить", exact=True).click()
     b.get_by_text("В следующий раз я с вами!").wait_for()
     click(a, "Лента")
     a.get_by_text("В следующий раз я с вами!").wait_for()
+    a.get_by_text("Сегодня гуляли у моря").evaluate(
+        "el=>el.scrollIntoView({block:'center'})"
+    )
     shot(a, "feed")
     a.get_by_placeholder("Что нового?").fill("Личный черновик")
     click(a, "Профиль")

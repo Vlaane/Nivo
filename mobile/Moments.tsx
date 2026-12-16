@@ -1,307 +1,393 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, View, Text, Platform, Pressable } from "react-native";
-import { share } from "./share";
-import { Field, Title, Box, Btn, blue, common, font, ink, line } from "./ui";
+import {
+  Animated,
+  View,
+  Image,
+  Text,
+  Platform,
+  Pressable,
+  StyleSheet,
+  AccessibilityInfo,
+} from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
+import { share, snapshot } from "./share";
+import {
+  Btn,
+  Field,
+  Glass,
+  common,
+  ink,
+  paper,
+  font,
+  serif,
+  tint,
+  accent,
+  muted,
+} from "./ui";
 
-function Orbit({ size, color }: { size: number; color: string }) {
-  return (
-    <View
-      style={{
-        position: "absolute",
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        borderWidth: 1,
-        borderColor: color,
-      }}
-    >
-      <View
-        style={{
-          position: "absolute",
-          top: size / 2 - 6,
-          left: -6,
-          width: 11,
-          height: 11,
-          borderRadius: 6,
-          backgroundColor: color,
-        }}
-      />
-    </View>
-  );
-}
 export function Machine({ done }: { done: () => void }) {
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    let alive = true;
     const motion = Animated.timing(t, {
       toValue: 1,
-      duration: 1650,
+      duration: 1900,
       useNativeDriver: Platform.OS !== "web",
     });
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (alive && reduce) done();
+      })
+      .catch(() => {});
     motion.start(({ finished }) => {
-      if (finished) done();
+      if (finished && alive) done();
     });
-    return () => motion.stop();
-  }, [t, done]);
+    return () => {
+      alive = false;
+      motion.stop();
+    };
+  }, [done, t]);
   return (
     <View
       style={{
         flex: 1,
-        backgroundColor: "#091840",
         alignItems: "center",
         justifyContent: "center",
+        backgroundColor: paper,
         overflow: "hidden",
       }}
     >
-      {[1, 2, 3, 4, 5, 6].map((i) => (
-        <Animated.View
-          key={i}
-          style={{
-            position: "absolute",
-            alignItems: "center",
-            justifyContent: "center",
-            transform: [
-              {
-                rotate: t.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [
-                    i * 55 + "deg",
-                    i * 55 + (i % 2 ? 360 : -360) + "deg",
-                  ],
-                }),
-              },
-              {
-                scale: t.interpolate({
-                  inputRange: [0, 0.8, 1],
-                  outputRange: [0.3, 1, 3],
-                }),
-              },
-            ],
-          }}
-        >
-          <Orbit size={120 + i * 60} color={i % 2 ? "#8de4fa" : "#527afa"} />
-        </Animated.View>
-      ))}
-      <Text style={{ color: "white", fontSize: 21, fontFamily: font.heavy }}>
-        Машина времени
-      </Text>
+      <Image
+        source={require("./assets/orbit.png")}
+        style={[
+          StyleSheet.absoluteFill,
+          { height: "100%", width: "100%", opacity: 0.38 },
+        ]}
+      />
+      {[0, 1, 2, 3, 4, 5].map((i) => {
+        const d = 174 + 84 * i;
+        return (
+          <Animated.View
+            key={i}
+            style={{
+              position: "absolute",
+              width: d,
+              height: d,
+              borderRadius: d / 2,
+              borderWidth: 1,
+              borderColor: i % 2 ? "#a5eaff99" : "#baafff80",
+              alignItems: "center",
+              justifyContent: "center",
+              transform: [
+                {
+                  rotate: t.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [
+                      i * 26 + "deg",
+                      (i % 2 ? -1 : 1) * (180 + i * 48) + "deg",
+                    ],
+                  }),
+                },
+                {
+                  scale: t.interpolate({
+                    inputRange: [0, 0.72, 1],
+                    outputRange: [0.58, 1, 4],
+                  }),
+                },
+              ],
+            }}
+          >
+            {Array.from({ length: i === 0 ? 60 : 12 }, (_, k) => (
+              <View
+                key={k}
+                style={{
+                  position: "absolute",
+                  width: 2,
+                  height: d,
+                  transform: [{ rotate: k * (i === 0 ? 6 : 30) + "deg" }],
+                }}
+              >
+                <View
+                  style={{
+                    height: k % 5 === 0 ? 12 : 5,
+                    width: 2,
+                    backgroundColor: k % 5 === 0 ? ink : "#adcfff70",
+                  }}
+                />
+              </View>
+            ))}
+            <View
+              style={{
+                position: "absolute",
+                top: -5,
+                height: 10,
+                width: 10,
+                borderRadius: 6,
+                backgroundColor: accent,
+              }}
+            />
+          </Animated.View>
+        );
+      })}
+      <View
+        style={{
+          alignItems: "center",
+          paddingHorizontal: 20,
+          paddingVertical: 14,
+          gap: 4,
+        }}
+      >
+        <Glass />
+        <Text style={{ fontFamily: font.heavy, fontSize: 26, color: ink }}>
+          Nivo
+        </Text>
+        <Text style={common.label}>Машина времени</Text>
+      </View>
     </View>
   );
 }
-const themes = [
-  { title: "Орбита", background: "#2549D6", orbit: "#709DFF", sun: "#FFBF55" },
-  { title: "Сумерки", background: "#522C86", orbit: "#A075D3", sun: "#FFA88C" },
-  { title: "Лагуна", background: "#075C69", orbit: "#3BAEA8", sun: "#BEF6BA" },
-];
 
-export function Card({ initialName }: { initialName?: string }) {
-  const [signature, setSignature] = useState<string>();
-  const [text, setText] = useState("Моя первая прогулка");
-  const [theme, setTheme] = useState(themes[0]);
-  const name = signature ?? initialName?.slice(0, 32) ?? "";
-  const ref = useRef<View>(null);
+const themes = [
+  { name: "Орбита", art: require("./assets/orbit.png"), color: "#262858" },
+  { name: "Закат", art: require("./assets/dusk.png"), color: "#5b2149" },
+  { name: "Лагуна", art: require("./assets/lagoon.png"), color: "#075c69" },
+];
+function Choices({
+  labels,
+  selected,
+  change,
+}: {
+  labels: string[];
+  selected: number;
+  change: (i: number) => void;
+}) {
   return (
-    <>
-      <Title>Карточка</Title>
-      <View style={{ borderRadius: 24, overflow: "hidden" }}>
+    <View style={{ flexDirection: "row", gap: 3 }}>
+      {labels.map((v, i) => (
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected === i }}
+          onPress={() => change(i)}
+          key={v}
+          style={{
+            flex: 1,
+            paddingVertical: 12,
+            borderRadius: 22,
+            backgroundColor: selected === i ? tint : "transparent",
+          }}
+        >
+          <Text
+            style={{
+              textAlign: "center",
+              fontFamily: font.bold,
+              color: selected === i ? ink : muted,
+              fontSize: 13,
+            }}
+          >
+            {v}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+export function Card({
+  name,
+  text,
+  attach,
+  close,
+}: {
+  name: string;
+  text: string;
+  attach: (photo: string, caption: string) => void;
+  close: () => void;
+}) {
+  const [signature, setName] = useState(name.slice(0, 32));
+  const [phrase, setPhrase] = useState(
+    text.trim().slice(0, 90) || "Моя первая прогулка",
+  );
+  const [theme, T] = useState(0),
+    [layout, L] = useState(0),
+    [type, F] = useState(0);
+  const ref = useRef<View>(null);
+  const { color, art } = themes[theme];
+  const story = layout === 1,
+    quote = layout === 2;
+  function ready() {
+    if (!ref.current || !signature.trim() || !phrase.trim())
+      throw Error("Заполните подпись и фразу");
+    return ref.current;
+  }
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={common.between}>
+        <Text style={[common.label, { fontSize: 19 }]}>Студия карточек</Text>
+        <Btn
+          soft
+          compact
+          label=""
+          accessibilityLabel="Закрыть студию"
+          icon="close"
+          run={close}
+        />
+      </View>
+      <Choices
+        labels={["Открытка", "История", "Цитата"]}
+        selected={layout}
+        change={L}
+      />
+      <View
+        style={{
+          borderRadius: 18,
+          overflow: "hidden",
+          alignSelf: "center",
+          width: story ? "77%" : "100%",
+        }}
+      >
         <View
           ref={ref}
           collapsable={false}
           style={{
-            padding: 24,
-            minHeight: 245,
-            backgroundColor: theme.background,
+            padding: 20,
+            minHeight: story ? 400 : 255,
+            backgroundColor: color,
             justifyContent: "space-between",
+            gap: 18,
             overflow: "hidden",
-            gap: 28,
           }}
         >
-          <View
-            style={{
-              position: "absolute",
-              right: 25,
-              top: 21,
-              alignItems: "center",
-              justifyContent: "center",
-              transform: [{ rotate: "-35deg" }],
-            }}
-          >
-            {theme === themes[0] &&
-              [103, 155, 207, 259].map((size) => (
-                <Orbit key={size} size={size} color={theme.orbit} />
-              ))}
-            <View
-              style={{
-                width: 50,
-                height: 50,
-                borderRadius: 25,
-                backgroundColor: theme.sun,
-              }}
-            />
-            {theme === themes[1] && (
-              <>
-                <View
-                  style={{
-                    position: "absolute",
-                    top: -5,
-                    right: -9,
-                    width: 46,
-                    height: 46,
-                    borderRadius: 23,
-                    backgroundColor: theme.background,
-                  }}
-                />
-                {[
-                  [66, 26],
-                  [90, -5],
-                  [12, 74],
-                  [104, -56],
-                  [84, 71],
-                ].map(([right, top]) => (
-                  <View
-                    key={right}
-                    style={{
-                      position: "absolute",
-                      right,
-                      top,
-                      width: 5,
-                      height: 5,
-                      borderRadius: 3,
-                      backgroundColor: theme.sun,
-                    }}
-                  />
-                ))}
-              </>
-            )}
-          </View>
-          {theme === themes[2] &&
-            [0, 1, 2, 3, 4, 5].map((index) => (
-              <View
-                key={index}
-                style={{
-                  position: "absolute",
-                  right: -130,
-                  bottom: -208 + index * 15,
-                  width: 310,
-                  height: 310,
-                  borderRadius: 155,
-                  borderColor: theme.orbit,
-                  borderWidth: 1,
-                  opacity: 0.65,
-                }}
+          {!quote && (
+            <>
+              <Image
+                source={art}
+                style={[
+                  StyleSheet.absoluteFill,
+                  { width: "100%", height: "100%" },
+                ]}
               />
-            ))}
-          <Text
-            style={{
-              color: "#F3F4FF",
-              fontFamily: font.heavy,
-              letterSpacing: 3,
-              fontSize: 12,
-            }}
-          >
-            МОМЕНТ
-          </Text>
-          <Text
-            style={{
-              fontFamily: font.heavy,
-              fontSize: text.length > 48 ? 25 : 32,
-              color: "white",
-              letterSpacing: -1,
-              maxWidth: "90%",
-              marginTop: 16,
-            }}
-          >
-            {text.trim()}
-          </Text>
-          <Text
-            style={{ fontFamily: font.medium, fontSize: 17, color: "white" }}
-          >
-            {name.trim() && "— " + name.trim()}
-          </Text>
+              <LinearGradient
+                colors={["#090b2055", "transparent", "#080c1dea"]}
+                style={StyleSheet.absoluteFill}
+              />
+            </>
+          )}
+          <View style={common.between}>
+            <Text
+              style={{ fontFamily: font.heavy, fontSize: 17, color: "white" }}
+            >
+              Nivo
+            </Text>
+            <Text
+              style={{
+                fontFamily: font.bold,
+                fontSize: 12,
+                color: "white",
+                letterSpacing: 1.5,
+              }}
+            >
+              {new Date().toLocaleDateString("ru-RU")}
+            </Text>
+          </View>
+          {quote && (
+            <Text
+              style={{
+                fontFamily: serif,
+                fontSize: 51,
+                lineHeight: 52,
+                color: "#fff9",
+              }}
+            >
+              “
+            </Text>
+          )}
+          <View style={{ gap: 10, marginTop: quote ? 0 : 60 }}>
+            <Text
+              style={{
+                fontFamily: [serif, font.heavy, font.regular][type],
+                fontSize: phrase.length > 46 ? 21 : 28,
+                color: "white",
+                letterSpacing: -0.6,
+                textAlign: story ? "center" : "left",
+                textShadowColor: "#040820ab",
+                textShadowRadius: 6,
+                textShadowOffset: { width: 0, height: 1 },
+              }}
+            >
+              {phrase.trim()}
+            </Text>
+            <Text
+              style={{
+                fontFamily: font.medium,
+                color: "white",
+                fontSize: 15,
+                textAlign: story ? "center" : "left",
+              }}
+            >
+              — {signature.trim()}
+            </Text>
+          </View>
         </View>
       </View>
       <View style={[common.row, { gap: 6 }]}>
-        {themes.map((option) => {
-          const selected = theme === option;
-          return (
-            <Pressable
-              key={option.title}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: selected }}
-              onPress={() => setTheme(option)}
-              style={[
-                common.row,
-                {
-                  flex: 1,
-                  justifyContent: "center",
-                  gap: 6,
-                  paddingHorizontal: 3,
-                  minHeight: 44,
-                  backgroundColor: selected ? "#EBEFFF" : "white",
-                  borderWidth: 1,
-                  borderColor: selected ? blue : line,
-                  borderRadius: 14,
-                },
-              ]}
+        {themes.map(({ name, art }, i) => (
+          <Pressable
+            key={name}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: theme === i }}
+            onPress={() => T(i)}
+            style={{
+              flex: 1,
+              borderWidth: 2,
+              borderColor: i === theme ? accent : "transparent",
+              overflow: "hidden",
+              borderRadius: 14,
+              backgroundColor: paper,
+            }}
+          >
+            <Image source={art} style={{ width: "100%", height: 35 }} />
+            <Text
+              style={{
+                paddingVertical: 5,
+                fontFamily: font.bold,
+                color: ink,
+                fontSize: 13,
+                textAlign: "center",
+              }}
             >
-              <View
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: 8,
-                  backgroundColor: option.background,
-                  alignItems: "flex-end",
-                }}
-              >
-                <View
-                  style={{
-                    height: 7,
-                    width: 7,
-                    borderRadius: 4,
-                    backgroundColor: option.sun,
-                  }}
-                />
-              </View>
-              <Text
-                style={{
-                  color: selected ? blue : ink,
-                  fontFamily: font.bold,
-                  fontSize: 13,
-                }}
-              >
-                {option.title}
-              </Text>
-            </Pressable>
-          );
-        })}
+              {name}
+            </Text>
+          </Pressable>
+        ))}
       </View>
-      <Box>
-        <Field
-          label="Подпись"
-          placeholder="Имя"
-          maxLength={32}
-          value={name}
-          onChangeText={setSignature}
-          autoCapitalize="words"
-        />
-        <Field
-          label="Фраза"
-          placeholder="Фраза"
-          multiline
-          maxLength={90}
-          value={text}
-          onChangeText={setText}
-          autoCapitalize="sentences"
-        />
-        <Btn
-          label={Platform.OS === "web" ? "Скачать PNG" : "Поделиться"}
-          icon={Platform.OS === "web" ? "download-outline" : "share-outline"}
-          run={() => {
-            if (!name.trim() || !text.trim() || !ref.current)
-              throw Error("Заполните оба поля");
-            return share(ref.current);
-          }}
-        />
-      </Box>
-    </>
+      <Choices
+        labels={["Книга", "Плакат", "Лёгкий"]}
+        selected={type}
+        change={F}
+      />
+      <Field
+        placeholder="Фраза"
+        multiline
+        value={phrase}
+        maxLength={90}
+        onChangeText={setPhrase}
+      />
+      <Field
+        placeholder="Имя"
+        value={signature}
+        maxLength={32}
+        onChangeText={setName}
+      />
+      <Btn
+        label="Вставить в запись"
+        icon="add-circle-outline"
+        run={async () => attach(await snapshot(ready()), phrase.trim())}
+      />
+      <Btn
+        soft
+        label={Platform.OS === "web" ? "Скачать PNG" : "Поделиться"}
+        icon="share-outline"
+        run={() => share(ready())}
+      />
+    </View>
   );
 }

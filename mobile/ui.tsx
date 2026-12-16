@@ -1,7 +1,15 @@
+import {
+  GlassView,
+  isLiquidGlassAvailable,
+  isGlassEffectAPIAvailable,
+} from "expo-glass-effect";
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   ActivityIndicator,
+  Image,
   StyleSheet,
   Platform,
   Text,
@@ -41,11 +49,13 @@ export async function api(
   return data;
 }
 
-export const ink = "#161D38",
-  blue = "#304FE8",
-  muted = "#606D89",
-  paper = "#F3F5FC",
-  line = "#E1E5F0";
+export const ink = "#f6f7ff",
+  accent = "#a9ccff",
+  muted = "#afb6d0",
+  paper = "#0b0e1a",
+  line = "#ffffff21",
+  tint = "#293254";
+export const serif = "Lora_700Bold";
 export const font = {
   regular: "Manrope_400Regular",
   medium: "Manrope_600SemiBold",
@@ -61,84 +71,65 @@ export const common = StyleSheet.create({
     gap: 8,
   },
   panel: {
-    backgroundColor: "white",
+    backgroundColor: "#171c30",
     borderWidth: 1,
     borderColor: line,
     padding: 18,
-    borderRadius: 22,
+    borderRadius: 20,
     gap: 14,
   },
   label: { fontFamily: font.bold, color: ink, fontSize: 15 },
   body: { fontFamily: font.regular, color: ink, fontSize: 16, lineHeight: 24 },
   hint: { fontFamily: font.medium, color: muted, fontSize: 14, lineHeight: 21 },
-  link: { fontFamily: font.bold, color: blue, fontSize: 15 },
+  link: { fontFamily: font.bold, color: accent, fontSize: 15 },
   error: {
     fontFamily: font.medium,
-    color: "#AE2443",
+    color: "#ffadb6",
     fontSize: 14,
     lineHeight: 20,
   },
 });
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
-export function Brand({ light = false }: { light?: boolean }) {
-  const color = light ? "white" : blue;
+export function Brand() {
   return (
-    <View style={[common.row, { gap: 9 }]}>
-      <View
-        style={{
-          width: 34,
-          height: 34,
-          alignItems: "center",
-          justifyContent: "center",
-          transform: [{ rotate: "-32deg" }],
-        }}
-      >
-        <View
-          style={{
-            width: 23,
-            height: 23,
-            borderRadius: 12,
-            borderWidth: 3,
-            borderColor: color,
-          }}
-        />
-        <View
-          style={{
-            position: "absolute",
-            width: 37,
-            height: 14,
-            borderRadius: 18,
-            borderWidth: 2,
-            borderColor: color,
-          }}
-        />
-        <View
-          style={{
-            position: "absolute",
-            right: 1,
-            top: 7,
-            width: 8,
-            height: 8,
-            backgroundColor: "#FFB644",
-            borderRadius: 4,
-          }}
-        />
-      </View>
+    <View style={[common.row, { gap: 7 }]}>
+      <Image
+        source={require("./assets/mark.png")}
+        style={{ width: 36, height: 36 }}
+      />
       <Text
         style={{
           fontFamily: font.heavy,
-          fontSize: 23,
-          letterSpacing: -1,
-          color,
+          fontSize: 28,
+          letterSpacing: -1.3,
+          color: ink,
         }}
       >
-        SocialApp
+        Nivo
       </Text>
     </View>
   );
 }
-
+export function Landscape({ height }: { height?: number }) {
+  return (
+    <View
+      style={{
+        width: "100%",
+        ...(height ? { height } : { aspectRatio: 800 / 386 }),
+        borderRadius: 18,
+        overflow: "hidden",
+      }}
+    >
+      <Image
+        accessible={false}
+        source={require("./assets/orbit.png")}
+        style={{ width: "100%", height: "100%" }}
+        resizeMode="cover"
+      />
+    </View>
+  );
+}
 export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   const letters = name
     .trim()
@@ -148,10 +139,10 @@ export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
     .join("")
     .toUpperCase();
   const colors = [
-    ["#E0E7FF", blue],
-    ["#FFE7D7", "#9E4821"],
-    ["#D6F1EF", "#196963"],
-    ["#F0E2FF", "#733ABC"],
+    ["#313161", "#d9d4ff"],
+    ["#ffd7d9", "#9E4821"],
+    ["#d6e5ca", "#196963"],
+    ["#ecddf4", "#733ABC"],
   ];
   const [backgroundColor, color] =
     colors[(name.charCodeAt(0) || 0) % colors.length];
@@ -181,7 +172,7 @@ export function Title({ children }: { children: React.ReactNode }) {
     <Text
       style={{
         fontFamily: font.heavy,
-        fontSize: 30,
+        fontSize: 33,
         color: ink,
         letterSpacing: -1,
       }}
@@ -191,6 +182,37 @@ export function Title({ children }: { children: React.ReactNode }) {
   );
 }
 
+export function Glass({ radius = 28 }: { radius?: number }) {
+  const style = [
+    StyleSheet.absoluteFill,
+    { borderRadius: radius, overflow: "hidden" as const },
+  ];
+  return (
+    <View style={style} pointerEvents="none">
+      {Platform.OS === "ios" &&
+      isGlassEffectAPIAvailable() &&
+      isLiquidGlassAvailable() ? (
+        <GlassView
+          style={StyleSheet.absoluteFill}
+          glassEffectStyle="regular"
+          tintColor="#28325440"
+          colorScheme="dark"
+        />
+      ) : (
+        <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+      )}
+      <LinearGradient
+        style={[
+          StyleSheet.absoluteFill,
+          { borderRadius: radius, borderWidth: 1, borderColor: "#ffffff26" },
+        ]}
+        colors={["#a4bbff32", "#12172b70", "#8caaff18"]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      />
+    </View>
+  );
+}
 export function Box({ children }: { children: React.ReactNode }) {
   return <View style={common.panel}>{children}</View>;
 }
@@ -215,19 +237,19 @@ export function Field({
             minHeight: 52,
             borderRadius: 14,
             borderWidth: 1,
-            backgroundColor: focused ? "#FFF" : "#F8F9FD",
-            borderColor: focused ? blue : line,
+            backgroundColor: focused ? "#242d47" : "#101525",
+            borderColor: focused ? accent : line,
           },
         ]}
       >
         {icon && (
-          <Ionicons name={icon} color={focused ? blue : muted} size={20} />
+          <Ionicons name={icon} color={focused ? accent : muted} size={20} />
         )}
         <TextInput
           accessibilityLabel={label ?? props.placeholder}
           autoCapitalize="none"
-          placeholderTextColor="#747F98"
-          selectionColor={blue}
+          placeholderTextColor="#939bb8"
+          selectionColor={accent}
           secureTextEntry={secureTextEntry && !revealed}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -286,7 +308,7 @@ export function Btn({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const color = soft ? blue : "white";
+  const color = soft ? ink : paper;
   async function press() {
     setBusy(true);
     fail("");
@@ -309,14 +331,14 @@ export function Btn({
         style={({ pressed }) => [
           common.row,
           {
-            minHeight: compact ? 42 : 52,
+            minHeight: compact ? 44 : 52,
             paddingHorizontal: compact ? 12 : 16,
             paddingVertical: 9,
             justifyContent: "center",
             gap: 7,
-            borderRadius: compact ? 12 : 15,
+            borderRadius: 32,
             opacity: disabled ? 0.5 : pressed ? 0.75 : 1,
-            backgroundColor: soft ? "#EBEFFF" : blue,
+            backgroundColor: soft ? tint : accent,
           },
         ]}
       >

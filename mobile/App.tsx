@@ -1,7 +1,8 @@
+import { Lora_700Bold } from "@expo-google-fonts/lora/700Bold";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
+  StatusBar,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,7 +19,7 @@ import { Manrope_400Regular } from "@expo-google-fonts/manrope/400Regular";
 import { Manrope_600SemiBold } from "@expo-google-fonts/manrope/600SemiBold";
 import { Manrope_700Bold } from "@expo-google-fonts/manrope/700Bold";
 import { Manrope_800ExtraBold } from "@expo-google-fonts/manrope/800ExtraBold";
-import { Card, Machine } from "./Moments";
+import { Machine } from "./Moments";
 import { Feed, Friends, emptyDraft } from "./Social";
 import {
   api,
@@ -29,7 +30,10 @@ import {
   Box,
   Field,
   Btn,
-  blue,
+  accent,
+  Landscape,
+  Glass,
+  tint,
   common,
   font,
   ink,
@@ -44,6 +48,8 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
   const phone = width < 540;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [challenge, setChallenge] = useState("");
+  const [code, setCode] = useState("");
   const [signup, setSignup] = useState(true);
   const [sending, setSending] = useState(false);
 
@@ -54,12 +60,14 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
       throw Error("В пароле должно быть хотя бы 8 символов");
     setSending(true);
     try {
-      enter(
-        await api(signup ? "/register" : "/login", undefined, {
-          email: email.trim(),
-          password,
-        }),
-      );
+      const next = await api(signup ? "/register" : "/login", undefined, {
+        email: email.trim(),
+        password,
+      });
+      if (next.challenge) {
+        setChallenge(next.challenge);
+        setCode("");
+      } else enter(next);
     } finally {
       setSending(false);
     }
@@ -72,135 +80,154 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
         flexGrow: 1,
         alignItems: "center",
         justifyContent: "center",
-        padding: phone ? 0 : 28,
-        backgroundColor: phone ? "white" : paper,
+        padding: phone ? 20 : 32,
+        backgroundColor: paper,
       }}
     >
       <View
         style={{
-          maxWidth: wide ? 1090 : 500,
+          maxWidth: wide ? 1060 : 470,
           width: "100%",
-          backgroundColor: "white",
           flexDirection: wide ? "row" : "column",
-          borderRadius: phone ? 0 : 32,
-          overflow: "hidden",
-          ...(phone
-            ? { flexGrow: 1 }
-            : { boxShadow: "0 16px 55px rgba(34, 52, 124, 0.10)" }),
+          alignItems: "center",
+          gap: wide ? 50 : 20,
         }}
       >
         <View
-          style={[
-            styles.poster,
-            wide
-              ? { width: "51%", minHeight: 610, padding: 40 }
-              : {
-                  height: Math.max(310, Math.min(width, height * 0.48, 430)),
-                  paddingHorizontal: 24,
-                  paddingTop: 20,
-                  paddingBottom: 38,
-                },
-          ]}
+          style={{ width: wide ? "51%" : "100%", gap: width < 360 ? 10 : 17 }}
         >
-          <Image
-            source={require("./assets/coast.png")}
-            resizeMode="cover"
-            style={[StyleSheet.absoluteFill, { width: "100%", height: "100%" }]}
-          />
-          <Brand light />
-          <View style={{ gap: 3 }}>
-            <Text
-              style={{
-                fontFamily: font.heavy,
-                color: "white",
-                fontSize: wide ? 50 : 34,
-                letterSpacing: -1.6,
-              }}
-            >
-              Свои люди<Text style={{ color: "#FFBF55" }}>.</Text>
-            </Text>
-            <Text
-              style={{
-                fontFamily: font.medium,
-                color: "#EFF2FF",
-                fontSize: wide ? 18 : 15,
-              }}
-            >
-              Делитесь моментами с друзьями
-            </Text>
-          </View>
-        </View>
-        <View
-          style={[
-            styles.form,
-            wide
-              ? { flex: 1, paddingHorizontal: width > 1040 ? 62 : 34 }
-              : {
-                  marginTop: -22,
-                  borderTopLeftRadius: 24,
-                  borderTopRightRadius: 24,
-                  paddingHorizontal: 24,
-                  ...(height < 740 && { gap: 14, paddingVertical: 20 }),
-                },
-          ]}
-        >
+          <Brand />
+          <Landscape height={challenge ? 92 : undefined} />
           <Text
             style={{
               fontFamily: font.heavy,
               color: ink,
-              fontSize: wide ? 34 : 28,
+              fontSize: wide ? 44 : 30,
+              lineHeight: wide ? 51 : 36,
               letterSpacing: -1,
             }}
           >
-            {signup ? "Регистрация" : "Вход"}
+            {challenge ? "Почти готово" : "Ближе к своим"}
           </Text>
-          <Field
-            label="Электронная почта"
-            placeholder="Email"
-            icon="mail-outline"
-            autoComplete="email"
-            autoCorrect={false}
-            keyboardType="email-address"
-            value={email}
-            onChangeText={setEmail}
-          />
-          <Field
-            label="Пароль"
-            placeholder={signup ? "От 8 символов" : "Введите пароль"}
-            icon="lock-closed-outline"
-            secureTextEntry
-            autoComplete={signup ? "new-password" : "current-password"}
-            maxLength={128}
-            value={password}
-            onChangeText={setPassword}
-          />
-          <View style={{ marginTop: 6 }}>
-            <Btn
-              key={String(signup)}
-              label={signup ? "Создать аккаунт" : "Войти"}
-              run={submit}
-            />
-          </View>
-          <View
-            style={[
-              common.row,
-              { justifyContent: "center", gap: 6, flexWrap: "wrap" },
-            ]}
-          >
-            <Text style={common.hint}>
-              {signup ? "Уже есть аккаунт?" : "Нет аккаунта?"}
+          {!challenge && (wide || height > 770) && (
+            <Text style={[common.body, { marginTop: -10, color: muted }]}>
+              Делитесь историями и открытками в кругу друзей.
             </Text>
-            <Pressable
-              hitSlop={10}
-              accessibilityRole="button"
-              disabled={sending}
-              onPress={() => setSignup(!signup)}
-            >
-              <Text style={common.link}>
-                {signup ? "Войти" : "Зарегистрироваться"}
+          )}
+        </View>
+        <View
+          style={{
+            width: wide ? "43%" : "100%",
+            padding: wide ? 30 : 0,
+            gap: 16,
+            ...(wide ? common.panel : {}),
+          }}
+        >
+          {challenge ? (
+            <>
+              <Title>Проверьте почту</Title>
+              <Text style={common.hint}>
+                Введите код из письма для {email.trim()}. Код действует 10
+                минут.
               </Text>
-            </Pressable>
-          </View>
+              <Field
+                label="Код из письма"
+                placeholder="6 цифр"
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={code}
+                onChangeText={(v) => setCode(v.replace(/[^0-9]/g, ""))}
+              />
+              <Btn
+                key={challenge}
+                label="Подтвердить"
+                disabled={code.length !== 6 || sending}
+                run={async () =>
+                  enter(await api("/verify", undefined, { challenge, code }))
+                }
+              />
+              <Btn soft label="Отправить код ещё раз" run={submit} />
+              <Btn
+                soft
+                label="Изменить адрес"
+                disabled={sending}
+                run={() => setChallenge("")}
+              />
+            </>
+          ) : (
+            <>
+              <View
+                style={[
+                  common.row,
+                  {
+                    padding: 4,
+                    borderRadius: 28,
+                    gap: 3,
+                  },
+                ]}
+              >
+                <Glass />
+                {["Регистрация", "Войти"].map((item, i) => {
+                  const selected = signup === (i === 0);
+                  return (
+                    <Pressable
+                      key={item}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected }}
+                      disabled={sending}
+                      onPress={() => setSignup(i === 0)}
+                      style={{
+                        flex: 1,
+                        borderRadius: 24,
+                        backgroundColor: selected ? tint : "transparent",
+                        paddingVertical: 12,
+                      }}
+                    >
+                      <Text
+                        style={[
+                          common.label,
+                          {
+                            textAlign: "center",
+                            color: selected ? ink : muted,
+                          },
+                        ]}
+                      >
+                        {item}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Field
+                label="Электронная почта"
+                placeholder="Email"
+                icon="mail-outline"
+                autoComplete="email"
+                autoCorrect={false}
+                keyboardType="email-address"
+                value={email}
+                onChangeText={setEmail}
+              />
+              <Field
+                label="Пароль"
+                placeholder={signup ? "От 8 символов" : "Введите пароль"}
+                icon="lock-closed-outline"
+                secureTextEntry
+                autoComplete={signup ? "new-password" : "current-password"}
+                maxLength={128}
+                value={password}
+                onChangeText={setPassword}
+              />
+              <View style={{ marginTop: 6 }}>
+                <Btn
+                  key={String(signup)}
+                  label={signup ? "Создать аккаунт" : "Войти"}
+                  run={submit}
+                />
+              </View>
+            </>
+          )}
         </View>
       </View>
     </ScrollView>
@@ -243,9 +270,24 @@ function Profile({
       <Title>Профиль</Title>
       {value ? (
         <Box>
-          <View style={common.row}>
-            <Avatar name={value.name} size={56} />
-            <Text style={[common.label, { fontSize: 19, flex: 1 }]}>
+          <View style={{ alignItems: "center", gap: 6 }}>
+            <Landscape height={112} />
+            <View
+              style={{
+                marginTop: -44,
+                borderRadius: 48,
+                borderWidth: 5,
+                borderColor: paper,
+              }}
+            >
+              <Avatar name={value.name} size={76} />
+            </View>
+            <Text
+              style={[
+                common.label,
+                { fontFamily: font.heavy, fontSize: 23, textAlign: "center" },
+              ]}
+            >
               {value.name}
             </Text>
           </View>
@@ -280,7 +322,7 @@ function Profile({
           <Btn label="Попробовать снова" run={reload} />
         </Box>
       ) : (
-        <ActivityIndicator color={blue} />
+        <ActivityIndicator color={accent} />
       )}
       <Btn
         soft
@@ -298,7 +340,7 @@ function Profile({
 const tabs = [
   { title: "Лента", icon: "home-outline", active: "home" },
   { title: "Друзья", icon: "people-outline", active: "people" },
-  { title: "Карточка", icon: "albums-outline", active: "albums" },
+
   { title: "Профиль", icon: "person-circle-outline", active: "person-circle" },
 ] as const;
 type Tab = (typeof tabs)[number]["title"];
@@ -321,10 +363,11 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
     void loadProfile();
   }, [loadProfile]);
   const navigation = (
-    <View style={wide ? common.row : styles.bottom}>
+    <View style={wide ? [common.row, { padding: 6 }] : styles.bottom}>
+      <Glass radius={34} />
       {tabs.map(({ title, icon, active }) => {
         const selected = tab === title;
-        const color = selected ? blue : muted;
+        const color = selected ? ink : muted;
         return (
           <Pressable
             key={title}
@@ -335,7 +378,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             style={({ pressed }) => [
               styles.tab,
               wide ? styles.desktopTab : { flex: 1 },
-              wide && selected && { backgroundColor: "#EBEFFF" },
+              selected && { backgroundColor: tint, borderRadius: 20 },
               pressed && { opacity: 0.6 },
             ]}
           >
@@ -356,12 +399,28 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
   );
   return (
     <>
-      {wide && (
+      {wide ? (
         <View style={styles.top}>
           <View style={[common.between, { width: "100%", maxWidth: 1040 }]}>
             <Brand />
             {navigation}
           </View>
+        </View>
+      ) : (
+        <View
+          style={[
+            common.between,
+            { paddingHorizontal: 18, paddingTop: 6, paddingBottom: 4 },
+          ]}
+        >
+          <Brand />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Открыть профиль"
+            onPress={() => setTab("Профиль")}
+          >
+            <Avatar name={profile?.name ?? "Участник"} size={44} />
+          </Pressable>
         </View>
       )}
       <ScrollView
@@ -373,7 +432,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
           alignSelf: "center",
           paddingHorizontal: 16,
           paddingTop: wide ? 28 : 14,
-          paddingBottom: 32,
+          paddingBottom: wide ? 32 : 112,
           gap: 16,
         }}
       >
@@ -387,7 +446,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
           />
         )}
         {tab === "Друзья" && <Friends s={s} />}
-        {tab === "Карточка" && <Card initialName={profile?.name} />}
+
         {tab === "Профиль" && (
           <Profile
             s={s}
@@ -410,17 +469,19 @@ export default function App() {
     Manrope_600SemiBold,
     Manrope_700Bold,
     Manrope_800ExtraBold,
+    Lora_700Bold,
     ...Ionicons.font,
   });
   const [playing, setPlaying] = useState(false);
   const done = React.useCallback(() => setPlaying(false), []);
   const [session, setSession] = useState<Session>();
   if (!loaded && !fontError)
-    return <ActivityIndicator style={{ flex: 1 }} color={blue} />;
+    return <ActivityIndicator style={{ flex: 1 }} color={accent} />;
   if (playing) return <Machine done={done} />;
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: "white" }}>
+      <StatusBar barStyle="light-content" />
+      <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={{ flex: 1, backgroundColor: paper }}
@@ -442,19 +503,15 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  poster: { backgroundColor: "#122784", justifyContent: "space-between" },
-  form: {
-    backgroundColor: "white",
-    justifyContent: "center",
-    paddingVertical: 28,
-    gap: 20,
-  },
   bottom: {
+    position: "absolute",
+    bottom: 8,
+    left: 16,
+    right: 16,
     flexDirection: "row",
-    backgroundColor: "white",
-    borderTopColor: line,
-    borderTopWidth: 1,
-    paddingVertical: 6,
+    padding: 6,
+    borderRadius: 34,
+    backgroundColor: "#1016269c",
   },
   tab: {
     alignItems: "center",
@@ -470,7 +527,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   top: {
-    backgroundColor: "white",
+    backgroundColor: paper,
     paddingHorizontal: 28,
     paddingVertical: 14,
     alignItems: "center",

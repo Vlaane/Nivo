@@ -6,3 +6,6 @@ export async function share(view: View) {
   const uri = await captureRef(view, { format: "png", result: "tmpfile" });
   await shareAsync(uri, { mimeType: "image/png", UTI: "public.png" });
 }
+export function snapshot(view: View) {
+  return captureRef(view, { format: "jpg", quality: 0.93, result: "base64" });
+}
