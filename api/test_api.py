@@ -131,8 +131,11 @@ def test_social():
     ]
     assert client.put(f"/friends/{fid}", headers=b).status_code == 403
     assert client.get("/feed", headers=b).json() == []
+    assert client.get("/friends/incoming-count", headers=a).json()["pending"] == 1
+    assert client.get("/friends/incoming-count", headers=b).json()["pending"] == 0
     assert client.get("/friends", headers=a).json()[0]["incoming"]
     assert client.put(f"/friends/{fid}", headers=a).is_success
+    assert client.get("/friends/incoming-count", headers=a).json()["pending"] == 0
     assert client.get("/feed", headers=b).json()[0]["photo"]
     for i in range(2):
         assert client.put(path + "/like", headers=b).is_success
@@ -242,14 +245,27 @@ def test_community_wall():
         ).status_code
         == 204
     )
+    assert client.get(path + "/members", headers=b).status_code == 403
     assert client.put(membership, headers=b).status_code == 204
+    members = client.get(path + "/members", headers=b).json()
+    assert [m["admin"] for m in members] == [True, False]
+    assert client.delete(path, headers=b).status_code == 403
     assert client.delete(membership, headers=a).status_code == 403
     pid = client.post("/posts", headers=a, json=post).json()["id"]
     assert client.get("/feed", headers=a).json() == []
     assert client.get(wall, headers=b).json()[0]["id"] == pid
     assert client.put(f"/posts/{pid}/like", headers=b).is_success
+    assert client.get(wall + "&q=ФОРМ", headers=b).json()[0]["id"] == pid
+    assert not client.get(wall + "&q=Море", headers=b).json()
+    assert client.post(
+        f"/posts/{pid}/comments", headers=b, json={"text": "Привет"}
+    ).is_success
     assert client.delete(membership, headers=b).is_success
     assert client.get(f"/posts/{pid}/comments", headers=b).status_code == 403
+
+    assert client.delete(path, headers=a).status_code == 204
+    assert client.get(wall, headers=a).status_code == 403
+    assert all(g["id"] != cid for g in client.get("/communities", headers=a).json())
 
 
 def test_search_and_story():

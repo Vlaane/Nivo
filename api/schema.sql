@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS communities (
  id serial PRIMARY KEY, owner_id int NOT NULL REFERENCES accounts,
  title text NOT NULL, description text NOT NULL
 );
+ALTER TABLE communities ADD COLUMN IF NOT EXISTS avatar text;
 CREATE TABLE IF NOT EXISTS memberships (
  community_id int REFERENCES communities, member_id int REFERENCES accounts,
  PRIMARY KEY(community_id,member_id)

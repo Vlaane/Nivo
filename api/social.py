@@ -27,6 +27,14 @@ def invite(data: Invite, user: User, db: DB):
     return row
 
 
+@router.get("/friends/incoming-count")
+def incoming_count(user: User, db: DB):
+    return db.execute(
+        "SELECT count(*) AS pending FROM friends WHERE recipient=%s AND NOT accepted",
+        (user,),
+    ).fetchone()
+
+
 @router.get("/friends")
 def friends(user: User, db: DB):
     return db.execute(
@@ -92,6 +100,7 @@ def feed(
     before: int | None = None,
     mine: bool = False,
     community_id: int | None = None,
+    q: str = "",
 ):
     if community_id is not None:
         member(db, user, community_id)
@@ -103,8 +112,17 @@ def feed(
  JOIN names u ON u.id=c.author WHERE c.post=p.id ORDER BY c.id) AS comments
  FROM post_access v JOIN posts p ON p.id=v.post_id JOIN names a ON p.author=a.id
  WHERE v.viewer=%s AND p.community_id IS NOT DISTINCT FROM %s AND p.id<%s AND (NOT %s OR p.author=v.viewer)
+ AND (%s='' OR strpos(translate(lower(p.text),'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ','абвгдеёжзийклмнопрстуфхцчшщъыьэюя'),%s)>0)
  ORDER BY p.id DESC LIMIT 10""",
-        (user, user, community_id, before if before is not None else 2147483648, mine),
+        (
+            user,
+            user,
+            community_id,
+            before if before is not None else 2147483648,
+            mine,
+            q.strip(),
+            q.strip().lower(),
+        ),
     ).fetchall()
     for row in rows:
         if row["photo"]:
