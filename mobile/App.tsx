@@ -1,3 +1,4 @@
+import { Page } from "./Page";
 import { Lora_700Bold } from "@expo-google-fonts/lora/700Bold";
 import React, { useEffect, useState } from "react";
 import {
@@ -97,7 +98,7 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
           style={{ width: wide ? "51%" : "100%", gap: width < 360 ? 10 : 17 }}
         >
           <Brand />
-          <Landscape height={challenge ? 92 : undefined} />
+
           <Text
             style={{
               fontFamily: font.heavy,
@@ -234,7 +235,13 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
   );
 }
 
-type Details = { name: string; bio: string };
+type Details = {
+  name: string;
+  bio: string;
+  city: string;
+  occupation: string;
+  interests: string;
+};
 
 function Profile({
   s,
@@ -266,8 +273,7 @@ function Profile({
     setSuccess(true);
   }
   return (
-    <>
-      <Title>Профиль</Title>
+    <Page title="Профиль">
       {value ? (
         <Box>
           <View style={{ alignItems: "center", gap: 6 }}>
@@ -309,6 +315,33 @@ function Profile({
             maxLength={400}
             autoCapitalize="sentences"
           />
+          <Field
+            label="Город"
+            placeholder="Город"
+            icon="location-outline"
+            value={value.city}
+            maxLength={80}
+            onChangeText={(city) => edit({ city })}
+            autoCapitalize="words"
+          />
+          <Field
+            label="Чем занимаюсь"
+            placeholder="Профессия или занятие"
+            icon="briefcase-outline"
+            value={value.occupation}
+            maxLength={100}
+            onChangeText={(occupation) => edit({ occupation })}
+            autoCapitalize="sentences"
+          />
+          <Field
+            label="Интересы"
+            placeholder="Музыка, книги, путешествия"
+            multiline
+            value={value.interests}
+            maxLength={200}
+            onChangeText={(interests) => edit({ interests })}
+            autoCapitalize="sentences"
+          />
           <Btn label="Сохранить" run={save} />
           {success && !changes && (
             <Text accessibilityLiveRegion="polite" style={common.hint}>
@@ -333,7 +366,7 @@ function Profile({
           exit();
         }}
       />
-    </>
+    </Page>
   );
 }
 
@@ -347,6 +380,7 @@ type Tab = (typeof tabs)[number]["title"];
 
 function Home({ s, exit }: { s: Session; exit: () => void }) {
   const wide = useWindowDimensions().width >= 790;
+  const [invite, setInvite] = useState(false);
   const [tab, setTab] = useState<Tab>("Лента");
   const [profile, setProfile] = useState<Details>();
   const [error, setError] = useState("");
@@ -374,7 +408,10 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={title}
-            onPress={() => setTab(title)}
+            onPress={() => {
+              setInvite(false);
+              setTab(title);
+            }}
             style={({ pressed }) => [
               styles.tab,
               wide ? styles.desktopTab : { flex: 1 },
@@ -423,41 +460,30 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
           </Pressable>
         </View>
       )}
-      <ScrollView
-        key={tab}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{
-          width: "100%",
-          maxWidth: 630,
-          alignSelf: "center",
-          paddingHorizontal: 16,
-          paddingTop: wide ? 28 : 14,
-          paddingBottom: wide ? 32 : 112,
-          gap: 16,
-        }}
-      >
-        {tab === "Лента" && (
-          <Feed
-            s={s}
-            draft={draft}
-            setDraft={setDraft}
-            name={profile?.name ?? "Участник"}
-            openFriends={() => setTab("Друзья")}
-          />
-        )}
-        {tab === "Друзья" && <Friends s={s} />}
+      {tab === "Лента" && (
+        <Feed
+          s={s}
+          draft={draft}
+          setDraft={setDraft}
+          name={profile?.name ?? "Участник"}
+          openFriends={() => {
+            setInvite(true);
+            setTab("Друзья");
+          }}
+        />
+      )}
+      {tab === "Друзья" && <Friends s={s} initialInvite={invite} />}
 
-        {tab === "Профиль" && (
-          <Profile
-            s={s}
-            exit={exit}
-            profile={profile}
-            saved={setProfile}
-            reload={loadProfile}
-            error={error}
-          />
-        )}
-      </ScrollView>
+      {tab === "Профиль" && (
+        <Profile
+          s={s}
+          exit={exit}
+          profile={profile}
+          saved={setProfile}
+          reload={loadProfile}
+          error={error}
+        />
+      )}
       {!wide && navigation}
     </>
   );
@@ -504,10 +530,9 @@ export default function App() {
 
 const styles = StyleSheet.create({
   bottom: {
-    position: "absolute",
-    bottom: 8,
-    left: 16,
-    right: 16,
+    marginHorizontal: 16,
+    marginVertical: 6,
+    flexShrink: 0,
     flexDirection: "row",
     padding: 6,
     borderRadius: 34,

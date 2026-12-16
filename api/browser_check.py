@@ -14,7 +14,10 @@ out.mkdir(parents=True, exist_ok=True)
 
 
 def click(p, label):
-    p.get_by_text(label, exact=True).first.click()
+    if label == "Обновить":
+        p.get_by_role("button", name=label, exact=True).click()
+    else:
+        p.get_by_text(label, exact=True).first.click()
 
 
 def shot(p, name):
@@ -53,6 +56,9 @@ def register(browser, name):
     click(p, "Профиль")
     p.wait_for_function("document.querySelector('input')?.value==='Участник'")
     p.get_by_placeholder("Имя").fill(name)
+    p.get_by_placeholder("Город").fill("Калининград")
+    p.get_by_placeholder("Профессия или занятие").fill("Дизайнер")
+    p.get_by_placeholder("Музыка, книги, путешествия").fill("Кино")
     click(p, "Сохранить")
     p.get_by_text("Сохранено").wait_for()
     if name == "Анна":
@@ -65,6 +71,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a, email = register(browser, "Анна")
     click(a, "Лента")
     assert a.get_by_role("tab", name="Карточка").count() == 0
+    assert not a.get_by_placeholder("Что нового?").count()
+    click(a, "Запись")
     click(a, "Карточка")
     assert a.get_by_placeholder("Имя").input_value() == "Анна"
     a.get_by_text("Студия карточек").evaluate(
@@ -87,6 +95,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert a.get_by_placeholder("Что нового?").input_value() == "Моя первая прогулка"
     click(a, "Опубликовать")
     a.get_by_text("Моя первая прогулка", exact=True).wait_for()
+    click(a, "Запись")
     a.get_by_placeholder("Что нового?").fill("Сегодня гуляли у моря")
     with a.expect_file_chooser() as picker:
         click(a, "Фото")
@@ -94,6 +103,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_text("Убрать").wait_for()
     click(a, "Друзья")
     click(a, "Лента")
+    click(a, "Черновик")
     assert a.get_by_placeholder("Что нового?").input_value() == "Сегодня гуляли у моря"
     a.get_by_text("Убрать", exact=True).wait_for()
     click(a, "Опубликовать")
@@ -106,6 +116,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     b.get_by_text("Заявка отправлена").wait_for()
     click(b, "Отменить")
     b.get_by_text("Заявка отправлена").wait_for(state="hidden")
+    click(b, "Добавить друга")
     b.get_by_placeholder("Email друга").fill(email)
     click(b, "Отправить заявку")
     b.get_by_text("Заявка отправлена").wait_for()
@@ -114,6 +125,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_text("Отклонить").wait_for(state="hidden")
     click(b, "Обновить")
     b.get_by_text("Заявка отправлена").wait_for(state="hidden")
+    click(b, "Добавить друга")
     b.get_by_placeholder("Email друга").fill(email)
     click(b, "Отправить заявку")
     b.get_by_text("Заявка отправлена").wait_for()
@@ -129,23 +141,42 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(b, "Все записи")
     b.get_by_role("button", name="Поставить лайк").first.click()
     b.get_by_role("button", name="Убрать лайк").wait_for()
+    assert not b.get_by_role("button", name="Удалить запись").count()
+    b.get_by_role("button", name="Комментарии", exact=True).first.click()
     b.get_by_placeholder("Комментарий").first.fill("В следующий раз я с вами!")
     b.get_by_role("button", name="Отправить", exact=True).click()
-    b.get_by_text("В следующий раз я с вами!").wait_for()
+    b.get_by_text("Комментарии · 1").wait_for()
+    b.get_by_placeholder("Комментарий").fill("И ещё одно сообщение")
+    b.get_by_role("button", name="Отправить", exact=True).click()
+    b.get_by_text("Комментарии · 2", exact=True).wait_for()
+    b.get_by_role("button", name="Закрыть комментарии").click()
     click(a, "Лента")
+    a.get_by_text("Все комментарии · 2").click()
     a.get_by_text("В следующий раз я с вами!").wait_for()
+    shot(a, "comments")
+    a.get_by_role("button", name="Закрыть комментарии").click()
     a.get_by_text("Сегодня гуляли у моря").evaluate(
         "el=>el.scrollIntoView({block:'center'})"
     )
     shot(a, "feed")
+    a.get_by_role("button", name="Удалить запись").last.click()
+    click(a, "Отмена")
+    a.get_by_role("button", name="Удалить запись").last.click()
+    click(a, "Удалить")
+    a.get_by_text("Моя первая прогулка", exact=True).wait_for(state="hidden")
+    click(a, "Запись")
     a.get_by_placeholder("Что нового?").fill("Личный черновик")
     click(a, "Профиль")
+    a.wait_for_function(
+        "document.querySelector('input[placeholder=Город]')?.value==='Калининград'"
+    )
     click(a, "Выйти")
     click(a, "Войти")
     a.get_by_placeholder("Email").fill(email)
     a.get_by_placeholder("Введите пароль").fill("example-123")
     a.get_by_role("button", name="Войти", exact=True).click()
     a.get_by_text("Сегодня гуляли у моря").wait_for()
+    click(a, "Запись")
     assert a.get_by_placeholder("Что нового?").input_value() == ""
     browser.close()
     assert not errors, errors

@@ -1,7 +1,9 @@
+import { Page, Appear } from "./Page";
+import { Comments, Reply } from "./Comments";
 import { Card } from "./Moments";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View, Text, Image, Pressable } from "react-native";
-import Ionicons from "@expo/vector-icons/Ionicons";
+
 import * as Picker from "expo-image-picker";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { randomUUID } from "expo-crypto";
@@ -9,7 +11,7 @@ import {
   api,
   Session,
   Avatar,
-  Title,
+  line,
   Box,
   Field,
   Btn,
@@ -38,25 +40,15 @@ type Item = {
   photo: string | null;
   likes: number;
   liked: boolean;
-  comments: { name: string; text: string }[];
+  owned: boolean;
+  comments: Reply[];
 };
 
-function Header({
-  title,
-  reload,
-}: {
-  title: string;
-  reload: () => Promise<void>;
-}) {
-  return (
-    <View style={common.between}>
-      <Title>{title}</Title>
-      <Btn compact soft icon="refresh" label="Обновить" run={reload} />
-    </View>
-  );
-}
-
-export function Friends({ s }: Props) {
+export function Friends({
+  s,
+  initialInvite,
+}: Props & { initialInvite: boolean }) {
+  const [adding, setAdding] = useState(initialInvite);
   const [email, setEmail] = useState("");
   const [list, setList] = useState<Friend[]>();
   const [error, setError] = useState("");
@@ -80,6 +72,7 @@ export function Friends({ s }: Props) {
     if (!email.trim().includes("@")) throw Error("Введите email друга");
     await api("/friends", s, { email: email.trim() });
     setEmail((current) => (current === email ? "" : current));
+    setAdding(false);
     await load();
   }
   async function respond(id: number, method: "PUT" | "DELETE") {
@@ -98,39 +91,32 @@ export function Friends({ s }: Props) {
     { title: "Мои друзья", people: list?.filter((f) => f.accepted) },
   ];
   return (
-    <>
-      <Header title="Друзья" reload={load} />
-      <View
-        style={[
-          common.row,
-          { padding: 16, borderRadius: 18, backgroundColor: "#202944" },
-        ]}
-      >
-        <Image
-          source={require("./assets/mark.png")}
-          style={{ width: 64, height: 64 }}
-        />
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={{ fontFamily: serif, fontSize: 21, color: ink }}>
-            Ваш круг{list ? " · " + list.filter((f) => f.accepted).length : ""}
-          </Text>
-          <Text style={[common.hint, { color: "#b3dcff" }]}>
-            Ваши записи видят только друзья.
-          </Text>
-        </View>
-      </View>
-      <Box>
-        <Field
-          label="Пригласить в свой круг"
-          placeholder="Email друга"
-          value={email}
-          onChangeText={setEmail}
-          icon="mail-outline"
-          autoCorrect={false}
-          keyboardType="email-address"
-        />
-        <Btn icon="person-add-outline" label="Отправить заявку" run={invite} />
-      </Box>
+    <Page title="Друзья" reload={load}>
+      <Btn
+        icon={adding ? "close" : "person-add-outline"}
+        label={adding ? "Закрыть" : "Добавить друга"}
+        run={() => setAdding(!adding)}
+      />
+      {adding && (
+        <Appear>
+          <Box>
+            <Field
+              label="Пригласить в свой круг"
+              placeholder="Email друга"
+              value={email}
+              onChangeText={setEmail}
+              icon="mail-outline"
+              autoCorrect={false}
+              keyboardType="email-address"
+            />
+            <Btn
+              icon="person-add-outline"
+              label="Отправить заявку"
+              run={invite}
+            />
+          </Box>
+        </Appear>
+      )}
       {error ? (
         <Text style={common.error}>{error}</Text>
       ) : !list ? (
@@ -138,7 +124,7 @@ export function Friends({ s }: Props) {
       ) : (
         !list.length && (
           <Text style={common.hint}>
-            Укажите почту, с которой друг зарегистрировался в «Nivo».
+            Здесь появятся друзья и заявки. Для приглашения нужен email друга.
           </Text>
         )
       )}
@@ -151,7 +137,15 @@ export function Friends({ s }: Props) {
                 {title} · {people.length}
               </Text>
               {people.map((friend) => (
-                <Box key={friend.id}>
+                <View
+                  key={friend.id}
+                  style={{
+                    gap: 10,
+                    paddingVertical: 12,
+                    borderBottomColor: line,
+                    borderBottomWidth: 1,
+                  }}
+                >
                   <View style={common.row}>
                     <Avatar name={friend.name} />
                     <View style={{ flex: 1 }}>
@@ -192,12 +186,12 @@ export function Friends({ s }: Props) {
                       </View>
                     </View>
                   )}
-                </Box>
+                </View>
               ))}
             </View>
           ),
       )}
-    </>
+    </Page>
   );
 }
 
@@ -340,7 +334,6 @@ function Composer({
         )}
       </View>
       <View>
-        {" "}
         <Btn
           compact
           icon="arrow-up-outline"
@@ -357,17 +350,19 @@ function Entry({
   s,
   item,
   refresh,
-}: Props & { item: Item; refresh: () => Promise<void> }) {
-  const [text, setText] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  remove,
+  update,
+}: Props & {
+  item: Item;
+  refresh: () => Promise<void>;
+  remove: () => void;
+  update: (rows: Reply[]) => void;
+}) {
+  const [discuss, setDiscuss] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const url = "/posts/" + item.id;
-  const comments = expanded ? item.comments : item.comments.slice(-2);
   const date = item.created_at && new Date(item.created_at);
-  async function comment() {
-    await api(url + "/comments", s, { text });
-    setText((current) => (current === text ? "" : current));
-    await refresh();
-  }
+  const last = item.comments[item.comments.length - 1];
   return (
     <Box>
       <View style={common.row}>
@@ -389,7 +384,35 @@ function Entry({
             </Text>
           )}
         </View>
+        {item.owned && (
+          <Btn
+            compact
+            soft
+            label=""
+            accessibilityLabel="Удалить запись"
+            icon="trash-outline"
+            run={() => setConfirm(true)}
+          />
+        )}
       </View>
+      {confirm && (
+        <View style={{ gap: 10 }}>
+          <Text style={common.body}>
+            Удалить запись вместе с лайками и комментариями?
+          </Text>
+          <View style={common.row}>
+            <Btn compact soft label="Отмена" run={() => setConfirm(false)} />
+            <Btn
+              compact
+              label="Удалить"
+              run={async () => {
+                await api(url, s, undefined, "DELETE");
+                remove();
+              }}
+            />
+          </View>
+        </View>
+      )}
       <Text
         style={[
           common.body,
@@ -416,60 +439,41 @@ function Entry({
             await refresh();
           }}
         />
-        <View style={[common.row, { gap: 6 }]}>
-          <Ionicons name="chatbubble-outline" size={18} color={muted} />
-          <Text style={common.hint}>{item.comments.length}</Text>
-        </View>
-        {item.comments.length > 2 && (
-          <Pressable
-            hitSlop={8}
-            accessibilityRole="button"
-            onPress={() => setExpanded(!expanded)}
-          >
-            <Text style={common.link}>
-              {expanded ? "Свернуть" : "Показать все"}
-            </Text>
-          </Pressable>
-        )}
+        <Btn
+          compact
+          soft
+          icon="chatbubble-outline"
+          label={String(item.comments.length)}
+          accessibilityLabel="Комментарии"
+          run={() => setDiscuss(true)}
+        />
       </View>
-      {comments.map((c, index) => (
-        <Text
-          key={index}
-          style={[
-            common.body,
-            {
-              fontSize: 15,
-              lineHeight: 21,
-              borderLeftWidth: 3,
-              borderLeftColor: "#94b9ff",
-              paddingLeft: 12,
-            },
-          ]}
-        >
-          <Text style={common.label}>{c.name} </Text>
-          {c.text}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setDiscuss(true)}
+        style={{ gap: 7, paddingVertical: 6 }}
+      >
+        {last && (
+          <Text style={common.body} numberOfLines={3}>
+            <Text style={common.label}>{last.name} </Text>
+            {last.text}
+          </Text>
+        )}
+        <Text style={common.hint}>
+          {item.comments.length > 1
+            ? "Все комментарии · " + item.comments.length
+            : "Написать комментарий"}
         </Text>
-      ))}
-      <View style={common.row}>
-        <View style={{ flex: 1 }}>
-          <Field
-            placeholder="Комментарий"
-            value={text}
-            onChangeText={setText}
-            autoCapitalize="sentences"
-            maxLength={2000}
-          />
-        </View>
-        {!!text.trim() && (
-          <Btn
-            compact
-            icon="arrow-up"
-            label=""
-            accessibilityLabel="Отправить"
-            run={comment}
-          />
-        )}
-      </View>
+      </Pressable>
+      {discuss && (
+        <Comments
+          s={s}
+          url={url}
+          rows={item.comments}
+          update={update}
+          close={() => setDiscuss(false)}
+        />
+      )}
     </Box>
   );
 }
@@ -495,6 +499,7 @@ export function Feed({
   openFriends,
   ...props
 }: ComposerProps & { openFriends: () => void }) {
+  const [compose, setCompose] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
   const [mine, setMine] = useState(false);
   const activeFilter = useRef(false);
@@ -526,9 +531,35 @@ export function Feed({
     void load();
   }, [mine, props.s]);
   return (
-    <>
-      <Header title="Лента" reload={() => load()} />
-      <Composer {...props} reload={() => load()} />
+    <Page
+      title="Лента"
+      reload={() => load()}
+      action={
+        <Btn
+          compact
+          icon={compose ? "close" : "add"}
+          label={
+            compose
+              ? "Свернуть"
+              : props.draft.text || props.draft.photo
+                ? "Черновик"
+                : "Запись"
+          }
+          run={() => setCompose(!compose)}
+        />
+      }
+    >
+      {compose && (
+        <Appear>
+          <Composer
+            {...props}
+            reload={async () => {
+              setCompose(false);
+              await load();
+            }}
+          />
+        </Appear>
+      )}
       <View
         style={[
           common.row,
@@ -585,6 +616,17 @@ export function Feed({
         <Entry
           key={item.id}
           item={item}
+          update={(comments) =>
+            setItems((old) =>
+              old.map((row) =>
+                row.id === item.id ? { ...row, comments } : row,
+              ),
+            )
+          }
+          remove={() => {
+            setItems((old) => old.filter((row) => row.id !== item.id));
+            if (items.length === 1 && more) void load();
+          }}
           s={props.s}
           refresh={() => load(items.slice(0, Math.floor(index / 10) * 10))}
         />
@@ -594,6 +636,6 @@ export function Feed({
       ) : (
         more && <Btn soft label="Ещё" run={() => load(items)} />
       )}
-    </>
+    </Page>
   );
 }

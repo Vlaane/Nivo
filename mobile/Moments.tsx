@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  Easing,
   View,
   Image,
   Text,
@@ -31,7 +32,8 @@ export function Machine({ done }: { done: () => void }) {
     let alive = true;
     const motion = Animated.timing(t, {
       toValue: 1,
-      duration: 1900,
+      duration: 2100,
+      easing: Easing.inOut(Easing.sin),
       useNativeDriver: Platform.OS !== "web",
     });
     AccessibilityInfo.isReduceMotionEnabled()
@@ -48,8 +50,12 @@ export function Machine({ done }: { done: () => void }) {
     };
   }, [done, t]);
   return (
-    <View
+    <Animated.View
       style={{
+        opacity: t.interpolate({
+          inputRange: [0, 0.12, 0.87, 1],
+          outputRange: [0, 1, 1, 0],
+        }),
         flex: 1,
         alignItems: "center",
         justifyContent: "center",
@@ -84,14 +90,14 @@ export function Machine({ done }: { done: () => void }) {
                     inputRange: [0, 1],
                     outputRange: [
                       i * 26 + "deg",
-                      (i % 2 ? -1 : 1) * (180 + i * 48) + "deg",
+                      (i % 2 ? -1 : 1) * (120 + i * 24) + "deg",
                     ],
                   }),
                 },
                 {
                   scale: t.interpolate({
-                    inputRange: [0, 0.72, 1],
-                    outputRange: [0.58, 1, 4],
+                    inputRange: [0, 1],
+                    outputRange: [0.65, 1.55],
                   }),
                 },
               ],
@@ -143,7 +149,7 @@ export function Machine({ done }: { done: () => void }) {
         </Text>
         <Text style={common.label}>Машина времени</Text>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
