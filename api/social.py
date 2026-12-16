@@ -45,6 +45,17 @@ def accept(fid: int, user: User, db: DB):
         raise HTTPException(403, "Нужна входящая заявка")
 
 
+@router.delete("/friends/{fid}", status_code=204)
+def dismiss_request(fid: int, user: User, db: DB):
+    removed = db.execute(
+        """DELETE FROM friends
+        WHERE id=%s AND %s IN (sender,recipient) AND NOT accepted""",
+        (fid, user),
+    )
+    if not removed.rowcount:
+        raise HTTPException(404, "Заявка уже недоступна. Обновите список")
+
+
 class Message(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     text: str = Field(min_length=1, max_length=2000)
@@ -87,16 +98,17 @@ def publish(data: Post, user: User, db: DB):
 
 
 @router.get("/feed")
-def feed(user: User, db: DB, before: int | None = None):
+def feed(user: User, db: DB, before: int | None = None, mine: bool = False):
     rows = db.execute(
-        """SELECT p.id,p.text,p.photo,a.name,
+        """SELECT p.id,p.text,p.photo,p.created_at,a.name,
  (SELECT count(*) FROM likes WHERE post=p.id) AS likes,
  EXISTS(SELECT FROM likes WHERE post=p.id AND author=%s) AS liked,
  ARRAY(SELECT json_build_object('name',u.name,'text',c.text) FROM comments c
  JOIN accounts u ON u.id=c.author WHERE c.post=p.id ORDER BY c.id) AS comments
  FROM audience v JOIN posts p ON p.author=v.author JOIN accounts a ON p.author=a.id
- WHERE v.viewer=%s AND p.id<%s ORDER BY p.id DESC LIMIT 10""",
-        (user, user, before if before is not None else 2147483648),
+ WHERE v.viewer=%s AND p.id<%s AND (NOT %s OR p.author=v.viewer)
+ ORDER BY p.id DESC LIMIT 10""",
+        (user, user, before if before is not None else 2147483648, mine),
     ).fetchall()
     for row in rows:
         if row["photo"]:

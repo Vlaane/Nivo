@@ -17,6 +17,9 @@ CREATE TABLE IF NOT EXISTS posts (
  id serial PRIMARY KEY, author int NOT NULL REFERENCES accounts, text text NOT NULL,
  photo bytea, request_id uuid NOT NULL, fingerprint text NOT NULL, UNIQUE(author,request_id)
 );
+-- The original creation time of older posts is unknown.
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS created_at timestamptz;
+ALTER TABLE posts ALTER COLUMN created_at SET DEFAULT now();
 CREATE TABLE IF NOT EXISTS likes (
  post int REFERENCES posts, author int REFERENCES accounts, PRIMARY KEY(post,author)
 );
