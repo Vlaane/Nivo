@@ -8,6 +8,7 @@ import tempfile
 import re
 import httpx
 
+surname = "Соколова" + uuid4().hex[:5]
 errors = []
 out = Path("docs/lean-mvp/screens")
 out.mkdir(parents=True, exist_ok=True)
@@ -50,12 +51,14 @@ def register(browser, name):
     code = re.search(r"\b[0-9]{6}\b", body).group()
     p.get_by_placeholder("6 цифр").fill(code)
     click(p, "Подтвердить")
-    p.get_by_text("Машина времени").wait_for()
+    p.get_by_test_id("entry-rings").wait_for()
     if name == "Анна":
         shot(p, "time")
     click(p, "Профиль")
+    click(p, "Редактировать профиль")
     p.wait_for_function("document.querySelector('input')?.value==='Участник'")
-    p.get_by_placeholder("Имя").fill(name)
+    p.get_by_placeholder("Имя", exact=True).fill(name)
+    p.get_by_placeholder("Фамилия").fill(surname if name == "Анна" else "Лесной")
     p.get_by_placeholder("Город").fill("Калининград")
     p.get_by_placeholder("Профессия или занятие").fill("Дизайнер")
     p.get_by_placeholder("Музыка, книги, путешествия").fill("Кино")
@@ -74,22 +77,26 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     assert not a.get_by_placeholder("Что нового?").count()
     click(a, "Запись")
     click(a, "Карточка")
-    assert a.get_by_placeholder("Имя").input_value() == "Анна"
-    a.get_by_text("Студия карточек").evaluate(
-        "el=>el.closest('div').parentElement.parentElement.scrollIntoView({block:'start'})"
+    with a.expect_file_chooser() as picker:
+        click(a, "Выбрать фото")
+    picker.value.set_files("mobile/assets/coast.png")
+    a.get_by_text("Заменить фото").wait_for()
+    a.get_by_placeholder("Подпись к фото").fill("Моя первая прогулка")
+    a.get_by_placeholder("Место").fill("Балтийск")
+    click(a, "Обложка")
+    click(a, "Плёнка")
+    click(a, "Рамка")
+    a.get_by_text("Фотокарточка", exact=True).first.evaluate(
+        "el=>el.scrollIntoView({block:'start'})"
     )
     shot(a, "card")
-    click(a, "История")
-    click(a, "Плакат")
-    click(a, "Цитата")
-    click(a, "Лагуна")
     with a.expect_download() as download:
         click(a, "Скачать PNG")
     path = Path(tmp) / "photo.png"
     download.value.save_as(path)
     with Image.open(path) as card:
-        assert card.getpixel((4, 4))[:3] == (7, 92, 105)
-    click(a, "Открытка")
+        assert card.width > 400 and card.height > 400 and card.format == "PNG"
+
     click(a, "Вставить в запись")
     a.get_by_text("Убрать", exact=True).wait_for()
     assert a.get_by_placeholder("Что нового?").input_value() == "Моя первая прогулка"
@@ -125,9 +132,14 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_text("Отклонить").wait_for(state="hidden")
     click(b, "Обновить")
     b.get_by_text("Заявка отправлена").wait_for(state="hidden")
-    click(b, "Добавить друга")
-    b.get_by_placeholder("Email друга").fill(email)
-    click(b, "Отправить заявку")
+    search = b.get_by_placeholder("Имя или фамилия")
+    with b.expect_response(lambda r: "/people?q=" in r.url) as first:
+        search.fill("А")
+    assert first.value.status == 200
+    search.fill(surname + " Анн")
+    b.get_by_text("Анна " + surname, exact=True).wait_for()
+    click(b, "Добавить")
+    search.fill("")
     b.get_by_text("Заявка отправлена").wait_for()
     click(a, "Обновить")
     shot(a, "friends")
@@ -135,14 +147,15 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_text("Вы друзья").wait_for()
     click(b, "Лента")
     b.get_by_text("Сегодня гуляли у моря").wait_for()
-    click(b, "Мои записи")
+    click(b, "Профиль")
     b.get_by_text("Здесь будут ваши публикации.").wait_for()
     assert not b.get_by_text("Сегодня гуляли у моря").count()
-    click(b, "Все записи")
+    click(b, "Лента")
     b.get_by_role("button", name="Поставить лайк").first.click()
     b.get_by_role("button", name="Убрать лайк").wait_for()
     assert not b.get_by_role("button", name="Удалить запись").count()
     b.get_by_role("button", name="Комментарии", exact=True).first.click()
+    b.wait_for_function("document.activeElement.placeholder==='Комментарий'")
     b.get_by_placeholder("Комментарий").first.fill("В следующий раз я с вами!")
     b.get_by_role("button", name="Отправить", exact=True).click()
     b.get_by_text("Комментарии · 1").wait_for()
@@ -160,13 +173,44 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     )
     shot(a, "feed")
     a.get_by_role("button", name="Удалить запись").last.click()
+    a.get_by_text("Вы уверены, что хотите удалить запись?").wait_for()
     click(a, "Отмена")
     a.get_by_role("button", name="Удалить запись").last.click()
     click(a, "Удалить")
     a.get_by_text("Моя первая прогулка", exact=True).wait_for(state="hidden")
+    a.get_by_role("button", name="Добавить историю").click()
+    a.get_by_placeholder("Текст истории").fill("Привет с Балтики")
+    click(a, "Опубликовать историю")
+    a.get_by_role("button", name="История · Анна " + surname).wait_for()
+    click(b, "Обновить")
+    b.get_by_role("button", name="История · Анна " + surname).click()
+    b.get_by_text("Привет с Балтики").wait_for()
+    shot(b, "story")
+    b.get_by_role("button", name="Закрыть историю").click()
+    click(a, "Группы")
+    click(a, "Создать сообщество")
+    a.get_by_placeholder("Название сообщества").fill("Прогулки у моря")
+    a.get_by_placeholder("Описание").fill("Маршруты, фотографии и встречи на Балтике")
+    click(a, "Создать")
+    a.get_by_text("Все сообщества").wait_for()
+    click(a, "Запись")
+    a.get_by_placeholder("Что нового?").fill("В субботу идём к маяку")
+    click(a, "Опубликовать")
+    a.get_by_text("В субботу идём к маяку").wait_for()
+    click(b, "Группы")
+    click(b, "Вступить")
+    b.get_by_text("В субботу идём к маяку").wait_for()
+    shot(b, "community")
+    click(b, "Покинуть")
+    b.get_by_text("Создать сообщество").wait_for()
+    click(a, "Лента")
+    a.get_by_text("Сегодня гуляли у моря").wait_for()
+    assert not a.get_by_text("В субботу идём к маяку").count()
     click(a, "Запись")
     a.get_by_placeholder("Что нового?").fill("Личный черновик")
     click(a, "Профиль")
+    a.get_by_text("Сегодня гуляли у моря").wait_for()
+    click(a, "Редактировать профиль")
     a.wait_for_function(
         "document.querySelector('input[placeholder=Город]')?.value==='Калининград'"
     )

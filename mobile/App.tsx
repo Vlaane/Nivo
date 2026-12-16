@@ -1,4 +1,5 @@
-import { Page } from "./Page";
+import { Groups } from "./Groups";
+
 import { Lora_700Bold } from "@expo-google-fonts/lora/700Bold";
 import React, { useEffect, useState } from "react";
 import {
@@ -34,7 +35,7 @@ import {
   accent,
   Landscape,
   Glass,
-  tint,
+  Slider,
   common,
   font,
   ink,
@@ -169,6 +170,7 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
                 ]}
               >
                 <Glass />
+                <Slider index={signup ? 0 : 1} count={2} inset={4} />
                 {["Регистрация", "Войти"].map((item, i) => {
                   const selected = signup === (i === 0);
                   return (
@@ -181,7 +183,7 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
                       style={{
                         flex: 1,
                         borderRadius: 24,
-                        backgroundColor: selected ? tint : "transparent",
+
                         paddingVertical: 12,
                       }}
                     >
@@ -237,6 +239,7 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
 
 type Details = {
   name: string;
+  surname: string;
   bio: string;
   city: string;
   occupation: string;
@@ -244,6 +247,8 @@ type Details = {
 };
 
 function Profile({
+  draft,
+  setDraft,
   s,
   exit,
   profile,
@@ -253,11 +258,14 @@ function Profile({
 }: {
   s: Session;
   exit: () => void;
+  draft: ReturnType<typeof emptyDraft>;
+  setDraft: React.Dispatch<React.SetStateAction<ReturnType<typeof emptyDraft>>>;
   profile?: Details;
   saved: (p: Details) => void;
   reload: () => Promise<void>;
   error: string;
 }) {
+  const [editing, show] = useState(false);
   const [changes, setChanges] = useState<Details>();
   const [success, setSuccess] = useState(false);
   const value = changes ?? profile;
@@ -272,101 +280,152 @@ function Profile({
     setChanges((current) => (current === value ? undefined : current));
     setSuccess(true);
   }
+  const displayName = [value?.name, value?.surname].filter(Boolean).join(" ");
   return (
-    <Page title="Профиль">
-      {value ? (
-        <Box>
-          <View style={{ alignItems: "center", gap: 6 }}>
-            <Landscape height={112} />
-            <View
-              style={{
-                marginTop: -44,
-                borderRadius: 48,
-                borderWidth: 5,
-                borderColor: paper,
-              }}
-            >
-              <Avatar name={value.name} size={76} />
-            </View>
-            <Text
-              style={[
-                common.label,
-                { fontFamily: font.heavy, fontSize: 23, textAlign: "center" },
-              ]}
-            >
-              {value.name}
-            </Text>
-          </View>
-          <Field
-            label="Имя"
-            value={value.name}
-            onChangeText={(name) => edit({ name })}
-            placeholder="Имя"
-            maxLength={60}
-            autoCapitalize="words"
-          />
-          <Field
-            label="О себе"
-            multiline
-            value={value.bio}
-            onChangeText={(bio) => edit({ bio })}
-            placeholder="О себе"
-            style={{ minHeight: 96 }}
-            maxLength={400}
-            autoCapitalize="sentences"
-          />
-          <Field
-            label="Город"
-            placeholder="Город"
-            icon="location-outline"
-            value={value.city}
-            maxLength={80}
-            onChangeText={(city) => edit({ city })}
-            autoCapitalize="words"
-          />
-          <Field
-            label="Чем занимаюсь"
-            placeholder="Профессия или занятие"
-            icon="briefcase-outline"
-            value={value.occupation}
-            maxLength={100}
-            onChangeText={(occupation) => edit({ occupation })}
-            autoCapitalize="sentences"
-          />
-          <Field
-            label="Интересы"
-            placeholder="Музыка, книги, путешествия"
-            multiline
-            value={value.interests}
-            maxLength={200}
-            onChangeText={(interests) => edit({ interests })}
-            autoCapitalize="sentences"
-          />
-          <Btn label="Сохранить" run={save} />
-          {success && !changes && (
-            <Text accessibilityLiveRegion="polite" style={common.hint}>
-              Сохранено
-            </Text>
+    <Feed
+      s={s}
+      mine
+      name={displayName}
+      draft={draft}
+      setDraft={setDraft}
+      title="Профиль"
+      header={
+        <>
+          {value ? (
+            <Box>
+              <View style={{ alignItems: "center", gap: 6 }}>
+                <Landscape height={112} />
+                <View
+                  style={{
+                    marginTop: -44,
+                    borderRadius: 48,
+                    borderWidth: 5,
+                    borderColor: paper,
+                  }}
+                >
+                  <Avatar name={displayName} size={76} />
+                </View>
+                <Text
+                  style={[
+                    common.label,
+                    {
+                      fontFamily: font.heavy,
+                      fontSize: 23,
+                      textAlign: "center",
+                    },
+                  ]}
+                >
+                  {displayName}
+                </Text>
+              </View>
+              {!editing && (
+                <>
+                  {!!value.bio && <Text style={common.body}>{value.bio}</Text>}
+                  {!!value.interests && (
+                    <Text style={common.hint}>{value.interests}</Text>
+                  )}
+                  {(!!value.city || !!value.occupation) && (
+                    <Text style={common.hint}>
+                      {[value.city, value.occupation]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </Text>
+                  )}
+                </>
+              )}
+              <Btn
+                compact
+                soft
+                label={editing ? "Свернуть профиль" : "Редактировать профиль"}
+                run={() => show(!editing)}
+              />
+              {editing && (
+                <>
+                  <Field
+                    label="Имя"
+                    value={value.name}
+                    onChangeText={(name) => edit({ name })}
+                    placeholder="Имя"
+                    maxLength={60}
+                    autoCapitalize="words"
+                  />
+                  <Field
+                    label="Фамилия"
+                    placeholder="Фамилия"
+                    value={value.surname}
+                    maxLength={60}
+                    autoCapitalize="words"
+                    onChangeText={(surname) => edit({ surname })}
+                  />
+                  <Field
+                    label="О себе"
+                    multiline
+                    value={value.bio}
+                    onChangeText={(bio) => edit({ bio })}
+                    placeholder="О себе"
+                    style={{ minHeight: 96 }}
+                    maxLength={400}
+                    autoCapitalize="sentences"
+                  />
+                  <Field
+                    label="Город"
+                    placeholder="Город"
+                    icon="location-outline"
+                    value={value.city}
+                    maxLength={80}
+                    onChangeText={(city) => edit({ city })}
+                    autoCapitalize="words"
+                  />
+                  <Field
+                    label="Чем занимаюсь"
+                    placeholder="Профессия или занятие"
+                    icon="briefcase-outline"
+                    value={value.occupation}
+                    maxLength={100}
+                    onChangeText={(occupation) => edit({ occupation })}
+                    autoCapitalize="sentences"
+                  />
+                  <Field
+                    label="Интересы"
+                    placeholder="Музыка, книги, путешествия"
+                    multiline
+                    value={value.interests}
+                    maxLength={200}
+                    onChangeText={(interests) => edit({ interests })}
+                    autoCapitalize="sentences"
+                  />
+                  <Btn label="Сохранить" run={save} />
+                  {success && !changes && (
+                    <Text accessibilityLiveRegion="polite" style={common.hint}>
+                      Сохранено
+                    </Text>
+                  )}
+                </>
+              )}
+            </Box>
+          ) : error ? (
+            <Box>
+              <Text style={common.error}>{error}</Text>
+              <Btn label="Попробовать снова" run={reload} />
+            </Box>
+          ) : (
+            <ActivityIndicator color={accent} />
           )}
-        </Box>
-      ) : error ? (
-        <Box>
-          <Text style={common.error}>{error}</Text>
-          <Btn label="Попробовать снова" run={reload} />
-        </Box>
-      ) : (
-        <ActivityIndicator color={accent} />
-      )}
-      <Btn
-        soft
-        icon="log-out-outline"
-        label="Выйти"
-        run={async () => {
-          await api("/logout", s, undefined, "POST");
-          exit();
-        }}
-      />
-    </Page>
+          {editing && (
+            <Btn
+              soft
+              icon="log-out-outline"
+              label="Выйти"
+              run={async () => {
+                await api("/logout", s, undefined, "POST");
+                exit();
+              }}
+            />
+          )}
+          <Text style={[common.label, { fontSize: 21 }]}>Моя стена</Text>
+        </>
+      }
+    />
   );
 }
 
@@ -374,6 +433,7 @@ const tabs = [
   { title: "Лента", icon: "home-outline", active: "home" },
   { title: "Друзья", icon: "people-outline", active: "people" },
 
+  { title: "Группы", icon: "planet-outline", active: "planet" },
   { title: "Профиль", icon: "person-circle-outline", active: "person-circle" },
 ] as const;
 type Tab = (typeof tabs)[number]["title"];
@@ -396,9 +456,20 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
+  const name =
+    [profile?.name, profile?.surname].filter(Boolean).join(" ") || "Участник";
   const navigation = (
-    <View style={wide ? [common.row, { padding: 6 }] : styles.bottom}>
+    <View
+      style={
+        wide ? [common.row, { padding: 6, width: 550, gap: 0 }] : styles.bottom
+      }
+    >
       <Glass radius={34} />
+      <Slider
+        count={tabs.length}
+        index={tabs.findIndex((x) => x.title === tab)}
+        inset={6}
+      />
       {tabs.map(({ title, icon, active }) => {
         const selected = tab === title;
         const color = selected ? ink : muted;
@@ -414,8 +485,9 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             }}
             style={({ pressed }) => [
               styles.tab,
-              wide ? styles.desktopTab : { flex: 1 },
-              selected && { backgroundColor: tint, borderRadius: 20 },
+              { flex: 1 },
+              wide && styles.desktopTab,
+
               pressed && { opacity: 0.6 },
             ]}
           >
@@ -425,7 +497,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
               color={color}
             />
             <Text
-              style={{ fontFamily: font.bold, fontSize: wide ? 15 : 12, color }}
+              style={{ fontFamily: font.bold, fontSize: wide ? 14 : 11, color }}
             >
               {title}
             </Text>
@@ -456,7 +528,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             accessibilityLabel="Открыть профиль"
             onPress={() => setTab("Профиль")}
           >
-            <Avatar name={profile?.name ?? "Участник"} size={44} />
+            <Avatar name={name} size={44} />
           </Pressable>
         </View>
       )}
@@ -465,7 +537,7 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
           s={s}
           draft={draft}
           setDraft={setDraft}
-          name={profile?.name ?? "Участник"}
+          name={name}
           openFriends={() => {
             setInvite(true);
             setTab("Друзья");
@@ -474,8 +546,11 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
       )}
       {tab === "Друзья" && <Friends s={s} initialInvite={invite} />}
 
+      {tab === "Группы" && <Groups s={s} name={name} />}
       {tab === "Профиль" && (
         <Profile
+          draft={draft}
+          setDraft={setDraft}
           s={s}
           exit={exit}
           profile={profile}
@@ -536,7 +611,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     padding: 6,
     borderRadius: 34,
-    backgroundColor: "#1016269c",
+    backgroundColor: "#10162625",
+    shadowColor: "#000",
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 5 },
   },
   tab: {
     alignItems: "center",
@@ -546,7 +625,7 @@ const styles = StyleSheet.create({
   },
   desktopTab: {
     flexDirection: "row",
-    paddingHorizontal: 16,
+    paddingHorizontal: 4,
     paddingVertical: 12,
     borderRadius: 14,
     gap: 7,

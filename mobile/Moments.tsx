@@ -11,17 +11,18 @@ import {
   AccessibilityInfo,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
+import { pickPhoto } from "./media";
 import { share, snapshot } from "./share";
 import {
   Btn,
   Field,
   Glass,
+  Slider,
   common,
   ink,
   paper,
   font,
   serif,
-  tint,
   accent,
   muted,
 } from "./ui";
@@ -51,6 +52,7 @@ export function Machine({ done }: { done: () => void }) {
   }, [done, t]);
   return (
     <Animated.View
+      testID="entry-rings"
       style={{
         opacity: t.interpolate({
           inputRange: [0, 0.12, 0.87, 1],
@@ -63,13 +65,6 @@ export function Machine({ done }: { done: () => void }) {
         overflow: "hidden",
       }}
     >
-      <Image
-        source={require("./assets/orbit.png")}
-        style={[
-          StyleSheet.absoluteFill,
-          { height: "100%", width: "100%", opacity: 0.38 },
-        ]}
-      />
       {[0, 1, 2, 3, 4, 5].map((i) => {
         const d = 174 + 84 * i;
         return (
@@ -135,264 +130,314 @@ export function Machine({ done }: { done: () => void }) {
           </Animated.View>
         );
       })}
-      <View
-        style={{
-          alignItems: "center",
-          paddingHorizontal: 20,
-          paddingVertical: 14,
-          gap: 4,
-        }}
-      >
-        <Glass />
-        <Text style={{ fontFamily: font.heavy, fontSize: 26, color: ink }}>
-          Nivo
-        </Text>
-        <Text style={common.label}>Машина времени</Text>
-      </View>
     </Animated.View>
   );
 }
 
-const themes = [
-  { name: "Орбита", art: require("./assets/orbit.png"), color: "#262858" },
-  { name: "Закат", art: require("./assets/dusk.png"), color: "#5b2149" },
-  { name: "Лагуна", art: require("./assets/lagoon.png"), color: "#075c69" },
-];
-function Choices({
-  labels,
-  selected,
-  change,
-}: {
-  labels: string[];
-  selected: number;
-  change: (i: number) => void;
-}) {
-  return (
-    <View style={{ flexDirection: "row", gap: 3 }}>
-      {labels.map((v, i) => (
-        <Pressable
-          accessibilityRole="radio"
-          accessibilityState={{ checked: selected === i }}
-          onPress={() => change(i)}
-          key={v}
-          style={{
-            flex: 1,
-            paddingVertical: 12,
-            borderRadius: 22,
-            backgroundColor: selected === i ? tint : "transparent",
-          }}
-        >
-          <Text
-            style={{
-              textAlign: "center",
-              fontFamily: font.bold,
-              color: selected === i ? ink : muted,
-              fontSize: 13,
-            }}
-          >
-            {v}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
+const formats = ["Рамка", "Обложка", "Плёнка"];
+const papers = ["#fff8e9", "#c2e0fa", "#ffcebd", "#201d2b"];
 export function Card({
   name,
   text,
-  attach,
   close,
+  attach,
 }: {
   name: string;
   text: string;
-  attach: (photo: string, caption: string) => void;
   close: () => void;
+  attach: (photo: string, caption: string) => void;
 }) {
-  const [signature, setName] = useState(name.slice(0, 32));
-  const [phrase, setPhrase] = useState(
-    text.trim().slice(0, 90) || "Моя первая прогулка",
-  );
-  const [theme, T] = useState(0),
-    [layout, L] = useState(0),
-    [type, F] = useState(0);
   const ref = useRef<View>(null);
-  const { color, art } = themes[theme];
-  const story = layout === 1,
-    quote = layout === 2;
-  function ready() {
-    if (!ref.current || !signature.trim() || !phrase.trim())
-      throw Error("Заполните подпись и фразу");
-    return ref.current;
+  const [format, setFormat] = useState(0),
+    [paperIndex, setPaper] = useState(0);
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [caption, setCaption] = useState(text.trim().slice(0, 70));
+  const [place, setPlace] = useState("");
+  const [date, setDate] = useState(() =>
+    new Date().toLocaleDateString("ru-RU"),
+  );
+  const [author, setAuthor] = useState(name.slice(0, 40));
+  const cover = format === 1,
+    film = format === 2;
+  const bg = papers[paperIndex],
+    fg = paperIndex === 3 ? "#fff8e9" : "#201d2b";
+  const [loaded, setLoaded] = useState<string[]>([]);
+  async function choose(index: number) {
+    const data = await pickPhoto();
+    if (data)
+      setPhotos((old) => {
+        const next = [...old];
+        next[index] = data;
+        return next;
+      });
+  }
+  const activePhotos = photos.slice(0, film ? 3 : 1);
+  const ready =
+    !!photos.length && activePhotos.every((x) => loaded.includes(x));
+  const title = caption.trim() || place.trim() || "Фотокарточка";
+  function picture(index: number) {
+    const data = photos[index] ?? photos[0];
+    return (
+      <Image
+        accessible={false}
+        source={
+          data
+            ? { uri: "data:image/jpeg;base64," + data }
+            : require("./assets/orbit.png")
+        }
+        onLoad={() => {
+          if (data)
+            setLoaded((old) => (old.includes(data) ? old : [...old, data]));
+        }}
+        style={{ width: "100%", height: "100%" }}
+        resizeMode="cover"
+      />
+    );
   }
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 14 }}>
       <View style={common.between}>
-        <Text style={[common.label, { fontSize: 19 }]}>Студия карточек</Text>
+        <Text style={[common.label, { fontSize: 19 }]}>Фотокарточка</Text>
         <Btn
-          soft
-          compact
           label=""
-          accessibilityLabel="Закрыть студию"
+          compact
+          soft
           icon="close"
+          accessibilityLabel="Закрыть студию"
           run={close}
         />
       </View>
-      <Choices
-        labels={["Открытка", "История", "Цитата"]}
-        selected={layout}
-        change={L}
-      />
-      <View
-        style={{
-          borderRadius: 18,
-          overflow: "hidden",
-          alignSelf: "center",
-          width: story ? "77%" : "100%",
-        }}
-      >
-        <View
-          ref={ref}
-          collapsable={false}
-          style={{
-            padding: 20,
-            minHeight: story ? 400 : 255,
-            backgroundColor: color,
-            justifyContent: "space-between",
-            gap: 18,
-            overflow: "hidden",
-          }}
-        >
-          {!quote && (
-            <>
-              <Image
-                source={art}
-                style={[
-                  StyleSheet.absoluteFill,
-                  { width: "100%", height: "100%" },
-                ]}
-              />
-              <LinearGradient
-                colors={["#090b2055", "transparent", "#080c1dea"]}
-                style={StyleSheet.absoluteFill}
-              />
-            </>
-          )}
-          <View style={common.between}>
-            <Text
-              style={{ fontFamily: font.heavy, fontSize: 17, color: "white" }}
-            >
-              Nivo
-            </Text>
-            <Text
-              style={{
-                fontFamily: font.bold,
-                fontSize: 12,
-                color: "white",
-                letterSpacing: 1.5,
-              }}
-            >
-              {new Date().toLocaleDateString("ru-RU")}
-            </Text>
-          </View>
-          {quote && (
-            <Text
-              style={{
-                fontFamily: serif,
-                fontSize: 51,
-                lineHeight: 52,
-                color: "#fff9",
-              }}
-            >
-              “
-            </Text>
-          )}
-          <View style={{ gap: 10, marginTop: quote ? 0 : 60 }}>
-            <Text
-              style={{
-                fontFamily: [serif, font.heavy, font.regular][type],
-                fontSize: phrase.length > 46 ? 21 : 28,
-                color: "white",
-                letterSpacing: -0.6,
-                textAlign: story ? "center" : "left",
-                textShadowColor: "#040820ab",
-                textShadowRadius: 6,
-                textShadowOffset: { width: 0, height: 1 },
-              }}
-            >
-              {phrase.trim()}
-            </Text>
-            <Text
-              style={{
-                fontFamily: font.medium,
-                color: "white",
-                fontSize: 15,
-                textAlign: story ? "center" : "left",
-              }}
-            >
-              — {signature.trim()}
-            </Text>
-          </View>
-        </View>
-      </View>
-      <View style={[common.row, { gap: 6 }]}>
-        {themes.map(({ name, art }, i) => (
+      <View style={{ flexDirection: "row", padding: 4 }}>
+        <Glass />
+        <Slider index={format} count={formats.length} inset={4} />
+        {formats.map((f, i) => (
           <Pressable
-            key={name}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: theme === i }}
-            onPress={() => T(i)}
-            style={{
-              flex: 1,
-              borderWidth: 2,
-              borderColor: i === theme ? accent : "transparent",
-              overflow: "hidden",
-              borderRadius: 14,
-              backgroundColor: paper,
-            }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: format === i }}
+            onPress={() => setFormat(i)}
+            key={f}
+            style={{ flex: 1, paddingVertical: 13, alignItems: "center" }}
           >
-            <Image source={art} style={{ width: "100%", height: 35 }} />
             <Text
               style={{
-                paddingVertical: 5,
                 fontFamily: font.bold,
-                color: ink,
                 fontSize: 13,
-                textAlign: "center",
+                color: i === format ? ink : muted,
               }}
             >
-              {name}
+              {f}
             </Text>
           </Pressable>
         ))}
       </View>
-      <Choices
-        labels={["Книга", "Плакат", "Лёгкий"]}
-        selected={type}
-        change={F}
+      <View
+        ref={ref}
+        collapsable={false}
+        style={{
+          backgroundColor: bg,
+          width: "100%",
+          maxWidth: 420,
+          alignSelf: "center",
+          padding: cover ? 0 : 14,
+          gap: 12,
+          overflow: "hidden",
+        }}
+      >
+        {cover ? (
+          <View
+            style={{
+              minHeight: 340,
+              justifyContent: "space-between",
+              padding: 20,
+              gap: 90,
+            }}
+          >
+            <View style={StyleSheet.absoluteFill}>{picture(0)}</View>
+            <LinearGradient
+              style={StyleSheet.absoluteFill}
+              colors={["#07081766", "transparent", "#06081ae6"]}
+            />
+            <Text
+              style={{
+                color: "white",
+                letterSpacing: 2,
+                fontFamily: font.bold,
+              }}
+            >
+              {date}
+            </Text>
+            <View style={{ gap: 8 }}>
+              <Text
+                style={{
+                  color: bg,
+                  fontFamily: font.heavy,
+                  fontSize: 32,
+                  letterSpacing: -1,
+                  textShadowColor: "#ffffff55",
+                  textShadowRadius: 2,
+                }}
+              >
+                {title}
+              </Text>
+              <Text style={{ color: "white", fontFamily: font.medium }}>
+                {[author, place].filter(Boolean).join("  /  ")}
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <>
+            {film ? (
+              <View style={{ backgroundColor: "#151421", padding: 10, gap: 6 }}>
+                {[0, 1, 2].map((i) => (
+                  <View
+                    key={i}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, color: "#f3d9a9" }}>
+                      0{i + 1}
+                    </Text>
+                    <View style={{ flex: 1, height: 95 }}>{picture(i)}</View>
+                    <View style={{ gap: 8 }}>
+                      {[1, 2, 3, 4, 5].map((k) => (
+                        <View
+                          key={k}
+                          style={{
+                            width: 7,
+                            height: 8,
+                            backgroundColor: bg,
+                            borderRadius: 1,
+                          }}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <View style={{ width: "100%", aspectRatio: 1.28 }}>
+                {picture(0)}
+              </View>
+            )}
+            <View style={{ gap: 7, paddingBottom: 6, paddingHorizontal: 3 }}>
+              <Text style={{ color: fg, fontSize: 23, fontFamily: serif }}>
+                {title}
+              </Text>
+              <View style={common.between}>
+                <Text
+                  style={{
+                    flex: 1,
+                    color: fg,
+                    fontFamily: font.medium,
+                    fontSize: 12,
+                  }}
+                >
+                  {[author, place].filter(Boolean).join("  ·  ")}
+                </Text>
+                <Text
+                  style={{ fontFamily: font.bold, fontSize: 12, color: fg }}
+                >
+                  {date}
+                </Text>
+              </View>
+            </View>
+          </>
+        )}
+      </View>
+      <View style={{ ...common.row, justifyContent: "center" }}>
+        {papers.map((color, i) => (
+          <Pressable
+            key={color}
+            accessibilityLabel={
+              ["Кремовый", "Голубой", "Персиковый", "Графит"][i]
+            }
+            accessibilityRole="radio"
+            accessibilityState={{ checked: paperIndex === i }}
+            onPress={() => setPaper(i)}
+            style={{
+              width: 42,
+              height: 42,
+              borderRadius: 21,
+              padding: 4,
+              borderWidth: 2,
+              borderColor: i === paperIndex ? accent : "transparent",
+            }}
+          >
+            <View
+              style={{
+                flex: 1,
+                backgroundColor: color,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: "#fff4",
+              }}
+            />
+          </Pressable>
+        ))}
+      </View>
+      <Btn
+        label={photos.length ? "Заменить фото" : "Выбрать фото"}
+        icon="image-outline"
+        soft
+        run={() => choose(0)}
+      />
+      {film && photos.length > 0 && (
+        <View style={common.between}>
+          {[1, 2].map((i) => (
+            <Btn
+              compact
+              soft
+              key={i}
+              disabled={i > photos.length}
+              label={"Кадр " + (i + 1)}
+              run={() => choose(i)}
+            />
+          ))}
+        </View>
+      )}
+      <Field
+        placeholder="Подпись к фото"
+        value={caption}
+        onChangeText={setCaption}
+        maxLength={70}
+        autoCapitalize="sentences"
       />
       <Field
-        placeholder="Фраза"
-        multiline
-        value={phrase}
-        maxLength={90}
-        onChangeText={setPhrase}
+        placeholder="Место"
+        value={place}
+        onChangeText={setPlace}
+        maxLength={40}
+        autoCapitalize="words"
       />
       <Field
-        placeholder="Имя"
-        value={signature}
-        maxLength={32}
-        onChangeText={setName}
+        placeholder="Дата"
+        value={date}
+        onChangeText={setDate}
+        maxLength={16}
+      />
+      <Field
+        placeholder="Автор"
+        value={author}
+        onChangeText={setAuthor}
+        maxLength={40}
       />
       <Btn
+        disabled={!ready}
         label="Вставить в запись"
         icon="add-circle-outline"
-        run={async () => attach(await snapshot(ready()), phrase.trim())}
+        run={async () => {
+          if (ref.current) attach(await snapshot(ref.current), title);
+        }}
       />
       <Btn
+        disabled={!ready}
         soft
         label={Platform.OS === "web" ? "Скачать PNG" : "Поделиться"}
         icon="share-outline"
-        run={() => share(ready())}
+        run={() => ref.current && share(ref.current)}
       />
     </View>
   );

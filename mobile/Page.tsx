@@ -57,6 +57,9 @@ export function Appear({
     </Animated.View>
   );
 }
+export const PageScroll = React.createContext<((field: View) => void) | null>(
+  null,
+);
 export function Page({
   title,
   action,
@@ -68,6 +71,14 @@ export function Page({
   reload?: () => Promise<void>;
   children: React.ReactNode;
 }) {
+  const page = useRef<ScrollView>(null);
+  const content = useRef<View>(null);
+  const reveal = React.useCallback((field: View) => {
+    if (!content.current) return;
+    field.measureLayout(content.current, (_, y) => {
+      page.current?.scrollTo({ y: Math.max(0, y - 180), animated: true });
+    });
+  }, []);
   const [refreshing, setRefreshing] = useState(false);
   async function refresh() {
     if (refreshing || !reload) return;
@@ -81,6 +92,7 @@ export function Page({
   return (
     <Appear fill>
       <ScrollView
+        ref={page}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -105,23 +117,25 @@ export function Page({
           gap: 16,
         }}
       >
-        <View style={common.between}>
-          <Title>{title}</Title>
-          <View style={common.row}>
-            {Platform.OS === "web" && reload && (
-              <Btn
-                compact
-                soft
-                icon="refresh"
-                label=""
-                accessibilityLabel="Обновить"
-                run={refresh}
-              />
-            )}
-            {action}
+        <View ref={content} collapsable={false} style={{ gap: 16 }}>
+          <View style={common.between}>
+            <Title>{title}</Title>
+            <View style={common.row}>
+              {Platform.OS === "web" && reload && (
+                <Btn
+                  compact
+                  soft
+                  icon="refresh"
+                  label=""
+                  accessibilityLabel="Обновить"
+                  run={refresh}
+                />
+              )}
+              {action}
+            </View>
           </View>
+          <PageScroll.Provider value={reveal}>{children}</PageScroll.Provider>
         </View>
-        {children}
       </ScrollView>
     </Appear>
   );

@@ -4,8 +4,10 @@ import { Card } from "./Moments";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View, Text, Image, Pressable } from "react-native";
 
-import * as Picker from "expo-image-picker";
-import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
+import { pickPhoto } from "./media";
+import { People } from "./People";
+import { Stories } from "./Stories";
+import { Modal } from "react-native";
 import { randomUUID } from "expo-crypto";
 import {
   api,
@@ -16,10 +18,7 @@ import {
   Field,
   Btn,
   common,
-  muted,
   accent,
-  Glass,
-  tint,
   serif,
   Landscape,
   ink,
@@ -48,6 +47,7 @@ export function Friends({
   s,
   initialInvite,
 }: Props & { initialInvite: boolean }) {
+  const [revision, bump] = useState(0);
   const [adding, setAdding] = useState(initialInvite);
   const [email, setEmail] = useState("");
   const [list, setList] = useState<Friend[]>();
@@ -59,6 +59,7 @@ export function Friends({
       const result = await api("/friends", s);
       if (id === request.current) {
         setList(result);
+        bump((v) => v + 1);
         setError("");
       }
     } catch (e) {
@@ -92,6 +93,7 @@ export function Friends({
   ];
   return (
     <Page title="Друзья" reload={load}>
+      <People s={s} reload={load} revision={revision} />
       <Btn
         icon={adding ? "close" : "person-add-outline"}
         label={adding ? "Закрыть" : "Добавить друга"}
@@ -124,7 +126,8 @@ export function Friends({
       ) : (
         !list.length && (
           <Text style={common.hint}>
-            Здесь появятся друзья и заявки. Для приглашения нужен email друга.
+            Здесь появятся друзья и заявки. Найдите человека по имени или
+            пригласите по почте.
           </Text>
         )
       )}
@@ -222,6 +225,7 @@ function Photo({ src }: { src: string }) {
 
 type Draft = { text: string; photo?: string; key: string };
 type ComposerProps = Props & {
+  community?: number;
   name: string;
   draft: Draft;
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
@@ -231,6 +235,7 @@ export function emptyDraft(): Draft {
 }
 
 function Composer({
+  community,
   s,
   draft,
   setDraft,
@@ -247,20 +252,8 @@ function Composer({
   async function choose() {
     setChoosing(true);
     try {
-      const result = await Picker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-      });
-      if (result.canceled) return;
-      const image = result.assets[0];
-      const size =
-        image.width >= image.height ? { width: 1280 } : { height: 1280 };
-      const data = await manipulateAsync(
-        image.uri,
-        Math.max(image.width, image.height) > 1280 ? [{ resize: size }] : [],
-        { format: SaveFormat.JPEG, compress: 0.8, base64: true },
-      );
-      if (!data.base64) throw Error("Выберите другое фото");
-      edit({ photo: data.base64 });
+      const photo = await pickPhoto();
+      if (photo) edit({ photo });
     } finally {
       setChoosing(false);
     }
@@ -269,7 +262,7 @@ function Composer({
     if (!draft.text.trim()) throw Error("Добавьте текст");
     setPublishing(true);
     try {
-      await api("/posts", s, draft);
+      await api("/posts", s, { ...draft, community_id: community });
       const next = emptyDraft();
       setDraft((current) => (current.key === draft.key ? next : current));
       await reload();
@@ -362,7 +355,7 @@ function Entry({
   const [confirm, setConfirm] = useState(false);
   const url = "/posts/" + item.id;
   const date = item.created_at && new Date(item.created_at);
-  const last = item.comments[item.comments.length - 1];
+
   return (
     <Box>
       <View style={common.row}>
@@ -396,22 +389,44 @@ function Entry({
         )}
       </View>
       {confirm && (
-        <View style={{ gap: 10 }}>
-          <Text style={common.body}>
-            Удалить запись вместе с лайками и комментариями?
-          </Text>
-          <View style={common.row}>
-            <Btn compact soft label="Отмена" run={() => setConfirm(false)} />
-            <Btn
-              compact
-              label="Удалить"
-              run={async () => {
-                await api(url, s, undefined, "DELETE");
-                remove();
-              }}
-            />
+        <Modal
+          transparent
+          animationType="fade"
+          onRequestClose={() => setConfirm(false)}
+        >
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: "#040617bb",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 24,
+            }}
+          >
+            <View
+              accessibilityViewIsModal
+              style={[common.panel, { maxWidth: 380, width: "100%" }]}
+            >
+              <Text style={[common.label, { fontSize: 19 }]}>
+                Вы уверены, что хотите удалить запись?
+              </Text>
+              <Text style={common.hint}>
+                Лайки и комментарии тоже будут удалены.
+              </Text>
+              <View style={common.between}>
+                <Btn soft label="Отмена" run={() => setConfirm(false)} />
+                <Btn
+                  label="Удалить"
+                  run={async () => {
+                    await api(url, s, undefined, "DELETE");
+                    setConfirm(false);
+                    remove();
+                  }}
+                />
+              </View>
+            </View>
           </View>
-        </View>
+        </Modal>
       )}
       <Text
         style={[
@@ -448,23 +463,25 @@ function Entry({
           run={() => setDiscuss(true)}
         />
       </View>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setDiscuss(true)}
-        style={{ gap: 7, paddingVertical: 6 }}
-      >
-        {last && (
-          <Text style={common.body} numberOfLines={3}>
-            <Text style={common.label}>{last.name} </Text>
-            {last.text}
+      {!discuss && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setDiscuss(true)}
+          style={{ gap: 7, paddingVertical: 6 }}
+        >
+          {item.comments.slice(-3).map((c) => (
+            <Text key={c.id} style={common.body} numberOfLines={3}>
+              <Text style={common.label}>{c.name} </Text>
+              {c.text}
+            </Text>
+          ))}
+          <Text style={common.hint}>
+            {item.comments.length > 1
+              ? "Все комментарии · " + item.comments.length
+              : "Написать комментарий"}
           </Text>
-        )}
-        <Text style={common.hint}>
-          {item.comments.length > 1
-            ? "Все комментарии · " + item.comments.length
-            : "Написать комментарий"}
-        </Text>
-      </Pressable>
+        </Pressable>
+      )}
       {discuss && (
         <Comments
           s={s}
@@ -497,23 +514,32 @@ function EmptyFeed({ openFriends }: { openFriends: () => void }) {
 
 export function Feed({
   openFriends,
+  mine = false,
+  header,
+  title = "Лента",
   ...props
-}: ComposerProps & { openFriends: () => void }) {
+}: ComposerProps & {
+  openFriends?: () => void;
+  mine?: boolean;
+  header?: React.ReactNode;
+  title?: string;
+}) {
+  const [revision, bump] = useState(0);
   const [compose, setCompose] = useState(false);
   const [items, setItems] = useState<Item[]>([]);
-  const [mine, setMine] = useState(false);
-  const activeFilter = useRef(false);
+
   const [more, setMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef(0);
   async function load(previous: Item[] = []) {
-    // A mutation can finish after the user has switched feeds.
-    if (activeFilter.current !== mine) previous = [];
     const id = ++request.current;
     const last = previous[previous.length - 1];
     const query =
-      "/feed?mine=" + activeFilter.current + (last ? "&before=" + last.id : "");
+      "/feed?mine=" +
+      mine +
+      (props.community ? "&community_id=" + props.community : "") +
+      (last ? "&before=" + last.id : "");
     setLoading(true);
     try {
       const rows: Item[] = await api(query, props.s);
@@ -529,11 +555,14 @@ export function Feed({
   }
   useEffect(() => {
     void load();
-  }, [mine, props.s]);
+  }, [mine, props.s, props.community]);
   return (
     <Page
-      title="Лента"
-      reload={() => load()}
+      title={title}
+      reload={() => {
+        bump((x) => x + 1);
+        return load();
+      }}
       action={
         <Btn
           compact
@@ -549,6 +578,8 @@ export function Feed({
         />
       }
     >
+      {header}
+      {!!openFriends && !compose && <Stories s={props.s} revision={revision} />}
       {compose && (
         <Appear>
           <Composer
@@ -560,55 +591,16 @@ export function Feed({
           />
         </Appear>
       )}
-      <View
-        style={[
-          common.row,
-          {
-            gap: 4,
-            padding: 4,
-            borderRadius: 30,
-            backgroundColor: "transparent",
-          },
-        ]}
-      >
-        <Glass />
-        {["Все записи", "Мои записи"].map((label, index) => {
-          const selected = mine === (index === 1);
-          return (
-            <Pressable
-              key={label}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              style={{
-                paddingVertical: 10,
-                flex: 1,
-                alignItems: "center",
-                borderRadius: 28,
-                backgroundColor: selected ? tint : "transparent",
-              }}
-              onPress={() => {
-                if (selected) return;
-                activeFilter.current = index === 1;
-                setMine(index === 1);
-                setItems([]);
-                setMore(false);
-                setError("");
-                setLoading(true);
-              }}
-            >
-              <Text style={[common.label, { color: selected ? ink : muted }]}>
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
       {!!error && <Text style={common.error}>{error}</Text>}
       {!loading &&
         !error &&
         !items.length &&
-        (mine ? (
-          <Text style={common.hint}>Здесь будут ваши публикации.</Text>
+        (!openFriends ? (
+          <Text style={common.hint}>
+            {mine
+              ? "Здесь будут ваши публикации."
+              : "На стене пока нет записей."}
+          </Text>
         ) : (
           <EmptyFeed openFriends={openFriends} />
         ))}

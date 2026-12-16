@@ -9,6 +9,8 @@ import React, { useState } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   ActivityIndicator,
+  Animated,
+  AccessibilityInfo,
   Image,
   StyleSheet,
   Platform,
@@ -194,19 +196,30 @@ export function Glass({ radius = 28 }: { radius?: number }) {
       isLiquidGlassAvailable() ? (
         <GlassView
           style={StyleSheet.absoluteFill}
-          glassEffectStyle="regular"
-          tintColor="#28325440"
+          glassEffectStyle="clear"
+          tintColor="#1c24412b"
           colorScheme="dark"
         />
       ) : (
-        <BlurView intensity={60} tint="dark" style={StyleSheet.absoluteFill} />
+        <BlurView intensity={34} tint="dark" style={StyleSheet.absoluteFill} />
       )}
       <LinearGradient
         style={[
           StyleSheet.absoluteFill,
-          { borderRadius: radius, borderWidth: 1, borderColor: "#ffffff26" },
+          {
+            borderRadius: radius,
+            borderWidth: 1,
+            borderColor: "#ffffff2a",
+            borderTopColor: "#ffffff59",
+            ...(Platform.OS === "web"
+              ? {
+                  boxShadow:
+                    "inset 1.8px 3px 0 -2px #ffffff45, inset -2px -2px 0 -2px #ffffff3d, inset -3px -8px 1px -6px #ffffff2e, inset 0 3px 4px -2px #0005",
+                }
+              : {}),
+          },
         ]}
-        colors={["#a4bbff32", "#12172b70", "#8caaff18"]}
+        colors={["#e6f4ff20", "#12172b25", "#b2cbff12"]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
       />
@@ -222,6 +235,8 @@ export function Field({
   icon,
   style,
   secureTextEntry,
+  onFocus,
+  onBlur,
   ...props
 }: TextInputProps & { label?: string; icon?: IconName }) {
   const [focused, setFocused] = useState(false);
@@ -251,8 +266,14 @@ export function Field({
           placeholderTextColor="#939bb8"
           selectionColor={accent}
           secureTextEntry={secureTextEntry && !revealed}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={(event) => {
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            setFocused(false);
+            onBlur?.(event);
+          }}
           style={[
             {
               flex: 1,
@@ -372,6 +393,69 @@ export function Btn({
         >
           {error}
         </Text>
+      )}
+    </View>
+  );
+}
+
+export function Slider({
+  index,
+  count,
+  inset = 5,
+}: {
+  index: number;
+  count: number;
+  inset?: number;
+}) {
+  const [width, measure] = useState(0);
+  const progress = React.useRef(new Animated.Value(index)).current;
+  React.useEffect(() => {
+    let alive = true;
+    const motion = Animated.spring(progress, {
+      toValue: index,
+      mass: 1,
+      damping: 21,
+      stiffness: 220,
+      useNativeDriver: Platform.OS !== "web",
+    });
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (alive) {
+          if (reduce) progress.setValue(index);
+          else motion.start();
+        }
+      })
+      .catch(() => progress.setValue(index));
+    return () => {
+      alive = false;
+      motion.stop();
+    };
+  }, [index, progress]);
+  return (
+    <View
+      style={[StyleSheet.absoluteFill, { margin: inset }]}
+      pointerEvents="none"
+      onLayout={(e) => measure(e.nativeEvent.layout.width / count)}
+    >
+      {width > 0 && (
+        <Animated.View
+          style={{
+            width,
+            height: "100%",
+            borderRadius: 32,
+            backgroundColor: "#c6ddff23",
+            borderWidth: 1,
+            borderColor: "#ffffff26",
+            borderTopColor: "#ffffff6b",
+            transform: [{ translateX: Animated.multiply(progress, width) }],
+            ...(Platform.OS === "web"
+              ? {
+                  boxShadow:
+                    "inset 2px 1px 0 -1px #ffffff45, inset -1.5px -1px 0 -1px #ffffff3d, inset -2px -6px 1px -5px #ffffff2e, 0 3px 6px #00000029",
+                }
+              : {}),
+          }}
+        />
       )}
     </View>
   );
