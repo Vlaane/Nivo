@@ -4,6 +4,7 @@ import { api, Session, Avatar, Btn, Field, common, accent } from "./ui";
 type Person = {
   id: number;
   name: string;
+  avatar?: string | null;
   relation: "friends" | "sent" | "incoming" | null;
 };
 export function People({
@@ -60,7 +61,7 @@ export function People({
         ) : (
           matches.map((p) => (
             <View key={p.id} style={common.row}>
-              <Avatar name={p.name} />
+              <Avatar photo={p.avatar} name={p.name} />
               <Text style={[common.label, { flex: 1 }]}>{p.name}</Text>
               {p.relation ? (
                 <Text style={common.hint}>

@@ -3,7 +3,12 @@ import { PageScroll } from "./Page";
 import { Keyboard, Platform, ScrollView, Text, View } from "react-native";
 import { api, Session, Avatar, Btn, Field, common, line } from "./ui";
 
-export type Reply = { id: number; name: string; text: string };
+export type Reply = {
+  id: number;
+  name: string;
+  avatar?: string | null;
+  text: string;
+};
 export function Comments({
   s,
   url,
@@ -100,7 +105,7 @@ export function Comments({
         )}
         {rows.map((c) => (
           <View key={c.id} style={[common.row, { alignItems: "flex-start" }]}>
-            <Avatar name={c.name} size={30} />
+            <Avatar photo={c.avatar} name={c.name} size={30} />
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={common.label}>{c.name}</Text>
               <Text style={common.body}>{c.text}</Text>

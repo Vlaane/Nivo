@@ -8,6 +8,7 @@ import { pickPhoto } from "./media";
 import { People } from "./People";
 import { Stories } from "./Stories";
 import { Modal } from "react-native";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { randomUUID } from "expo-crypto";
 import {
   api,
@@ -28,12 +29,14 @@ type Props = { s: Session };
 type Friend = {
   id: number;
   name: string;
+  avatar?: string | null;
   incoming: boolean;
   accepted: boolean;
 };
 type Item = {
   id: number;
   name: string;
+  avatar?: string | null;
   text: string;
   created_at: string | null;
   photo: string | null;
@@ -150,7 +153,7 @@ export function Friends({
                   }}
                 >
                   <View style={common.row}>
-                    <Avatar name={friend.name} />
+                    <Avatar photo={friend.avatar} name={friend.name} />
                     <View style={{ flex: 1 }}>
                       <Text style={common.label}>{friend.name}</Text>
                       {friend.accepted ? (
@@ -214,17 +217,70 @@ function Photo({ src }: { src: string }) {
       active = false;
     };
   }, [uri]);
+  const [opened, setOpened] = useState(false);
   return (
-    <Image
-      source={{ uri }}
-      resizeMode="contain"
-      style={{ width: "100%", aspectRatio: ratio, borderRadius: 15 }}
-    />
+    <>
+      <Pressable
+        onPress={() => setOpened(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Открыть фото"
+      >
+        <Image
+          source={{ uri }}
+          resizeMode="contain"
+          style={{ width: "100%", aspectRatio: ratio, borderRadius: 15 }}
+        />
+      </Pressable>
+      {opened && (
+        <Modal
+          visible
+          animationType="fade"
+          onRequestClose={() => setOpened(false)}
+        >
+          <SafeAreaProvider style={{ backgroundColor: "#000" }}>
+            <SafeAreaView style={{ flex: 1 }}>
+              <View style={{ flex: 1 }}>
+                <Pressable
+                  style={{ flex: 1 }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Вернуться к записи"
+                  onPress={() => setOpened(false)}
+                >
+                  <Image
+                    source={{ uri }}
+                    resizeMode="contain"
+                    style={{ flex: 1, width: "100%" }}
+                  />
+                </Pressable>
+                <View
+                  style={{
+                    alignSelf: "flex-end",
+                    position: "absolute",
+                    right: 14,
+                    top: 14,
+                  }}
+                >
+                  <Btn
+                    soft
+                    compact
+                    label=""
+                    accessibilityLabel="Закрыть фото"
+                    icon="close"
+                    run={() => setOpened(false)}
+                  />
+                </View>
+              </View>
+            </SafeAreaView>
+          </SafeAreaProvider>
+        </Modal>
+      )}
+    </>
   );
 }
 
 type Draft = { text: string; photo?: string; key: string };
 type ComposerProps = Props & {
+  avatar?: string | null;
   community?: number;
   name: string;
   draft: Draft;
@@ -235,6 +291,7 @@ export function emptyDraft(): Draft {
 }
 
 function Composer({
+  avatar,
   community,
   s,
   draft,
@@ -287,7 +344,7 @@ function Composer({
   return (
     <Box>
       <View style={common.row}>
-        <Avatar name={name} size={38} />
+        <Avatar photo={avatar} name={name} size={38} />
         <Text style={[common.label, { flex: 1 }]} numberOfLines={1}>
           {name}
         </Text>
@@ -359,7 +416,7 @@ function Entry({
   return (
     <Box>
       <View style={common.row}>
-        <Avatar name={item.name} />
+        <Avatar photo={item.avatar} name={item.name} />
         <View style={{ flex: 1 }}>
           <Text style={common.label}>{item.name}</Text>
           {date && (

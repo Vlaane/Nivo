@@ -179,14 +179,18 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(a, "Удалить")
     a.get_by_text("Моя первая прогулка", exact=True).wait_for(state="hidden")
     a.get_by_role("button", name="Добавить историю").click()
-    a.get_by_placeholder("Текст истории").fill("Привет с Балтики")
+    with a.expect_file_chooser() as picker:
+        click(a, "Фото для истории")
+    picker.value.set_files("mobile/assets/coast.png")
     click(a, "Опубликовать историю")
     a.get_by_role("button", name="История · Анна " + surname).wait_for()
     click(b, "Обновить")
     b.get_by_role("button", name="История · Анна " + surname).click()
-    b.get_by_text("Привет с Балтики").wait_for()
+    b.get_by_label("Фото истории").wait_for()
     shot(b, "story")
-    b.get_by_role("button", name="Закрыть историю").click()
+    b.get_by_role("button", name="Закрыть историю").wait_for(
+        state="hidden", timeout=10000
+    )
     click(a, "Группы")
     click(a, "Создать сообщество")
     a.get_by_placeholder("Название сообщества").fill("Прогулки у моря")

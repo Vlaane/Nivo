@@ -132,7 +132,22 @@ export function Landscape({ height }: { height?: number }) {
     </View>
   );
 }
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+export function Avatar({
+  name,
+  photo,
+  size = 40,
+}: {
+  name: string;
+  photo?: string | null;
+  size?: number;
+}) {
+  if (photo)
+    return (
+      <Image
+        source={{ uri: "data:image/jpeg;base64," + photo }}
+        style={{ width: size, height: size, borderRadius: size / 2 }}
+      />
+    );
   const letters = name
     .trim()
     .split(/\s+/)
@@ -191,18 +206,21 @@ export function Glass({ radius = 28 }: { radius?: number }) {
   ];
   return (
     <View style={style} pointerEvents="none">
+      <BlurView
+        experimentalBlurMethod="dimezisBlurView"
+        intensity={Platform.OS === "web" ? 60 : 36}
+        tint="systemUltraThinMaterialDark"
+        style={StyleSheet.absoluteFill}
+      />
       {Platform.OS === "ios" &&
-      isGlassEffectAPIAvailable() &&
-      isLiquidGlassAvailable() ? (
-        <GlassView
-          style={StyleSheet.absoluteFill}
-          glassEffectStyle="clear"
-          tintColor="#1c24412b"
-          colorScheme="dark"
-        />
-      ) : (
-        <BlurView intensity={34} tint="dark" style={StyleSheet.absoluteFill} />
-      )}
+        isGlassEffectAPIAvailable() &&
+        isLiquidGlassAvailable() && (
+          <GlassView
+            style={StyleSheet.absoluteFill}
+            glassEffectStyle="clear"
+            colorScheme="dark"
+          />
+        )}
       <LinearGradient
         style={[
           StyleSheet.absoluteFill,

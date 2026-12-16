@@ -1,9 +1,12 @@
+import { TabInset } from "./Page";
+import { pickPhoto } from "./media";
 import { Groups } from "./Groups";
 
 import { Lora_700Bold } from "@expo-google-fonts/lora/700Bold";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
@@ -14,7 +17,11 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFonts } from "expo-font";
 import { Manrope_400Regular } from "@expo-google-fonts/manrope/400Regular";
@@ -238,6 +245,8 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
 }
 
 type Details = {
+  avatar: string | null;
+  cover: string | null;
   name: string;
   surname: string;
   bio: string;
@@ -275,7 +284,16 @@ function Profile({
   }
   async function save() {
     if (!value?.name.trim()) throw Error("Укажите имя");
-    const result = await api("/profiles/" + s.id, s, value, "PUT");
+    const result = await api(
+      "/profiles/" + s.id,
+      s,
+      {
+        ...value,
+        avatar: value.avatar === profile?.avatar ? undefined : value.avatar,
+        cover: value.cover === profile?.cover ? undefined : value.cover,
+      },
+      "PUT",
+    );
     saved(result);
     setChanges((current) => (current === value ? undefined : current));
     setSuccess(true);
@@ -285,6 +303,7 @@ function Profile({
     <Feed
       s={s}
       mine
+      avatar={value?.avatar}
       name={displayName}
       draft={draft}
       setDraft={setDraft}
@@ -294,7 +313,14 @@ function Profile({
           {value ? (
             <Box>
               <View style={{ alignItems: "center", gap: 6 }}>
-                <Landscape height={112} />
+                {value.cover ? (
+                  <Image
+                    source={{ uri: "data:image/jpeg;base64," + value.cover }}
+                    style={{ width: "100%", height: 112, borderRadius: 18 }}
+                  />
+                ) : (
+                  <Landscape height={112} />
+                )}
                 <View
                   style={{
                     marginTop: -44,
@@ -303,7 +329,7 @@ function Profile({
                     borderColor: paper,
                   }}
                 >
-                  <Avatar name={displayName} size={76} />
+                  <Avatar photo={value.avatar} name={displayName} size={76} />
                 </View>
                 <Text
                   style={[
@@ -341,6 +367,38 @@ function Profile({
               />
               {editing && (
                 <>
+                  {(["avatar", "cover"] as const).map((key) => (
+                    <View key={key} style={common.between}>
+                      <Btn
+                        compact
+                        soft
+                        icon="image-outline"
+                        label={
+                          key === "avatar"
+                            ? "Изменить аватар"
+                            : "Изменить обложку"
+                        }
+                        run={async () => {
+                          const photo = await pickPhoto();
+                          if (photo) edit({ [key]: photo });
+                        }}
+                      />
+                      {value[key] && (
+                        <Btn
+                          compact
+                          soft
+                          icon="trash-outline"
+                          label=""
+                          accessibilityLabel={
+                            key === "avatar"
+                              ? "Убрать аватар"
+                              : "Убрать обложку"
+                          }
+                          run={() => edit({ [key]: null })}
+                        />
+                      )}
+                    </View>
+                  ))}
                   <Field
                     label="Имя"
                     value={value.name}
@@ -439,6 +497,8 @@ const tabs = [
 type Tab = (typeof tabs)[number]["title"];
 
 function Home({ s, exit }: { s: Session; exit: () => void }) {
+  const bottom = Math.max(6, useSafeAreaInsets().bottom);
+  const [barHeight, setBarHeight] = useState(70);
   const wide = useWindowDimensions().width >= 790;
   const [invite, setInvite] = useState(false);
   const [tab, setTab] = useState<Tab>("Лента");
@@ -460,8 +520,13 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
     [profile?.name, profile?.surname].filter(Boolean).join(" ") || "Участник";
   const navigation = (
     <View
+      onLayout={
+        wide ? undefined : (e) => setBarHeight(e.nativeEvent.layout.height)
+      }
       style={
-        wide ? [common.row, { padding: 6, width: 550, gap: 0 }] : styles.bottom
+        wide
+          ? [common.row, { padding: 6, width: 550, gap: 0 }]
+          : [styles.bottom, { bottom }]
       }
     >
       <Glass radius={34} />
@@ -528,37 +593,40 @@ function Home({ s, exit }: { s: Session; exit: () => void }) {
             accessibilityLabel="Открыть профиль"
             onPress={() => setTab("Профиль")}
           >
-            <Avatar name={name} size={44} />
+            <Avatar photo={profile?.avatar} name={name} size={44} />
           </Pressable>
         </View>
       )}
-      {tab === "Лента" && (
-        <Feed
-          s={s}
-          draft={draft}
-          setDraft={setDraft}
-          name={name}
-          openFriends={() => {
-            setInvite(true);
-            setTab("Друзья");
-          }}
-        />
-      )}
-      {tab === "Друзья" && <Friends s={s} initialInvite={invite} />}
+      <TabInset.Provider value={wide ? 0 : barHeight + bottom}>
+        {tab === "Лента" && (
+          <Feed
+            s={s}
+            draft={draft}
+            setDraft={setDraft}
+            name={name}
+            avatar={profile?.avatar}
+            openFriends={() => {
+              setInvite(true);
+              setTab("Друзья");
+            }}
+          />
+        )}
+        {tab === "Друзья" && <Friends s={s} initialInvite={invite} />}
 
-      {tab === "Группы" && <Groups s={s} name={name} />}
-      {tab === "Профиль" && (
-        <Profile
-          draft={draft}
-          setDraft={setDraft}
-          s={s}
-          exit={exit}
-          profile={profile}
-          saved={setProfile}
-          reload={loadProfile}
-          error={error}
-        />
-      )}
+        {tab === "Группы" && <Groups s={s} name={name} />}
+        {tab === "Профиль" && (
+          <Profile
+            draft={draft}
+            setDraft={setDraft}
+            s={s}
+            exit={exit}
+            profile={profile}
+            saved={setProfile}
+            reload={loadProfile}
+            error={error}
+          />
+        )}
+      </TabInset.Provider>
       {!wide && navigation}
     </>
   );
@@ -582,13 +650,18 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar barStyle="light-content" />
-      <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
+      <SafeAreaView
+        edges={session ? ["top", "left", "right"] : undefined}
+        style={{ flex: 1, backgroundColor: paper }}
+      >
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={{ flex: 1, backgroundColor: paper }}
         >
           {session ? (
-            <Home s={session} exit={() => setSession(undefined)} />
+            <View style={{ flex: 1 }}>
+              <Home s={session} exit={() => setSession(undefined)} />
+            </View>
           ) : (
             <Auth
               enter={(next) => {
@@ -605,17 +678,14 @@ export default function App() {
 
 const styles = StyleSheet.create({
   bottom: {
-    marginHorizontal: 16,
-    marginVertical: 6,
-    flexShrink: 0,
+    position: "absolute",
+    left: 16,
+    right: 16,
+    zIndex: 5,
     flexDirection: "row",
     padding: 6,
     borderRadius: 34,
-    backgroundColor: "#10162625",
-    shadowColor: "#000",
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 5 },
+    backgroundColor: "transparent",
   },
   tab: {
     alignItems: "center",

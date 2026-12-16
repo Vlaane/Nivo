@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
+  Animated,
+  Easing,
   Modal,
   Text,
   View,
@@ -16,12 +18,10 @@ import {
   Avatar,
   Btn,
   Box,
-  Field,
   common,
   ink,
   paper,
   accent,
-  serif,
   font,
 } from "./ui";
 import { pickPhoto } from "./media";
@@ -29,21 +29,18 @@ import { pickPhoto } from "./media";
 type Story = {
   id: number;
   name: string;
-  text: string;
+  avatar?: string | null;
   expires: string;
   owned: boolean;
-  has_photo: boolean;
 };
 export function Stories({ s, revision }: { s: Session; revision: number }) {
   const [rows, set] = useState<Story[]>([]),
     [error, fail] = useState(""),
     [edit, editing] = useState(false);
-  const [text, T] = useState(""),
-    [photo, P] = useState<string>(),
+  const [photo, setPhoto] = useState<string>(),
     [id, open] = useState<number>();
-  const current = rows.findIndex((x) => x.id === id);
-  const story = rows[current];
-  const [src, image] = useState<{ id: number; data: string }>();
+  const story = rows.find((x) => x.id === id);
+
   const [version, refresh] = useState(0);
   useEffect(() => {
     let alive = true;
@@ -72,29 +69,6 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
     );
     return () => clearTimeout(timer);
   }, [rows]);
-  useEffect(() => {
-    if (!story?.has_photo) return;
-    let alive = true;
-    api("/stories/" + story.id + "/photo", s)
-      .then((data) => {
-        if (alive) image({ id: story.id, data });
-      })
-      .catch((e) => {
-        if (alive) {
-          open(undefined);
-          fail(e.message);
-        }
-      });
-    return () => {
-      alive = false;
-    };
-  }, [story, s]);
-  const ready = story && (!story.has_photo || src?.id === id);
-  useEffect(() => {
-    if (!ready) return;
-    const timer = setTimeout(() => open(rows[current + 1]?.id), 6500);
-    return () => clearTimeout(timer);
-  }, [current, rows, ready]);
   return (
     <>
       <ScrollView
@@ -143,7 +117,7 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
               <View
                 style={{ padding: 2, backgroundColor: paper, borderRadius: 28 }}
               >
-                <Avatar name={x.name} size={50} />
+                <Avatar photo={x.avatar} name={x.name} size={50} />
               </View>
             </LinearGradient>
             <Text
@@ -161,13 +135,6 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
           <Text style={common.hint}>
             Друзья увидят историю в течение 24 часов.
           </Text>
-          <Field
-            placeholder="Текст истории"
-            value={text}
-            onChangeText={T}
-            multiline
-            maxLength={280}
-          />
           {photo && (
             <Image
               source={{ uri: "data:image/jpeg;base64," + photo }}
@@ -177,15 +144,14 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
           <Btn
             label={photo ? "Убрать фото" : "Фото для истории"}
             soft
-            run={async () => P(photo ? undefined : await pickPhoto())}
+            run={async () => setPhoto(photo ? undefined : await pickPhoto())}
           />
           <Btn
             label="Опубликовать историю"
-            disabled={!photo && !text.trim()}
+            disabled={!photo}
             run={async () => {
-              await api("/stories", s, { text, photo });
-              T("");
-              P(undefined);
+              await api("/stories", s, { photo });
+              setPhoto(undefined);
               editing(false);
               refresh((v) => v + 1);
             }}
@@ -193,121 +159,154 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
         </Box>
       )}
       {story && (
-        <Modal
-          visible
-          animationType="fade"
-          onRequestClose={() => open(undefined)}
-        >
-          <SafeAreaProvider>
-            <SafeAreaView style={{ flex: 1, backgroundColor: paper }}>
+        <StoryViewer
+          key={story.id}
+          story={story}
+          s={s}
+          onClose={() => open(undefined)}
+          onError={fail}
+          onDeleted={() => set((old) => old.filter((x) => x.id !== story.id))}
+        />
+      )}
+    </>
+  );
+}
+
+function StoryViewer({
+  story,
+  s,
+  onClose,
+  onError,
+  onDeleted,
+}: {
+  story: Story;
+  s: Session;
+  onClose: () => void;
+  onError: (message: string) => void;
+  onDeleted: () => void;
+}) {
+  const [photo, setPhoto] = useState<string>();
+  const [loaded, setLoaded] = useState(false);
+  const progress = React.useRef(new Animated.Value(0)).current;
+  const url = "/stories/" + story.id;
+  const close = React.useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    let active = true;
+    api(url + "/photo", s)
+      .then((data) => {
+        if (active) setPhoto(data);
+      })
+      .catch((e) => {
+        if (active) {
+          onError(e.message);
+          close.current();
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [url, s, onError]);
+  useEffect(() => {
+    if (!loaded) return;
+    const animation = Animated.timing(progress, {
+      toValue: 1,
+      duration: 6500,
+      easing: Easing.linear,
+      useNativeDriver: false,
+    });
+    animation.start(({ finished }) => {
+      if (finished) close.current();
+    });
+    return () => animation.stop();
+  }, [loaded, progress]);
+  return (
+    <Modal visible animationType="fade" onRequestClose={onClose}>
+      <SafeAreaProvider style={{ backgroundColor: "#000" }}>
+        <SafeAreaView style={{ flex: 1 }}>
+          <View style={{ flex: 1 }}>
+            <Pressable
+              style={{ flex: 1, justifyContent: "center" }}
+              accessibilityRole="button"
+              accessibilityLabel="Завершить просмотр"
+              onPress={onClose}
+            >
+              {!loaded && <ActivityIndicator color={ink} />}
+              {photo && (
+                <Image
+                  accessibilityLabel="Фото истории"
+                  resizeMode="contain"
+                  onLoad={() => setLoaded(true)}
+                  onError={() => {
+                    onError("Не удалось открыть фото");
+                    onClose();
+                  }}
+                  source={{ uri: "data:image/jpeg;base64," + photo }}
+                  style={{
+                    position: "absolute",
+                    width: "100%",
+                    height: "100%",
+                  }}
+                />
+              )}
+            </Pressable>
+            <View
+              style={{
+                position: "absolute",
+                top: 10,
+                left: 14,
+                right: 14,
+                gap: 12,
+              }}
+              pointerEvents="box-none"
+            >
               <View
                 style={{
-                  flex: 1,
-                  width: "100%",
-                  maxWidth: 550,
-                  alignSelf: "center",
-                  padding: 14,
-                  gap: 12,
+                  height: 3,
+                  backgroundColor: "#ffffff55",
+                  borderRadius: 2,
+                  overflow: "hidden",
                 }}
               >
-                <View style={common.row}>
-                  {rows.map((r, i) => (
-                    <View
-                      key={r.id}
-                      style={{
-                        height: 3,
-                        flex: 1,
-                        backgroundColor: i <= current ? ink : "#383b58",
-                      }}
-                    />
-                  ))}
-                </View>
-                <View style={common.row}>
-                  <Avatar name={story.name} />
-                  <Text style={[common.label, { flex: 1 }]}>{story.name}</Text>
-                  {story.owned && (
-                    <Btn
-                      compact
-                      soft
-                      label=""
-                      accessibilityLabel="Удалить историю"
-                      icon="trash-outline"
-                      run={async () => {
-                        await api("/stories/" + id, s, undefined, "DELETE");
-                        open(undefined);
-                        set((old) => old.filter((r) => r.id !== id));
-                      }}
-                    />
-                  )}
+                <Animated.View
+                  style={{
+                    height: 3,
+                    backgroundColor: "white",
+                    width: progress.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: ["0%", "100%"],
+                    }),
+                  }}
+                />
+              </View>
+              <View style={[common.row, { alignSelf: "flex-end" }]}>
+                {story.owned && (
                   <Btn
                     compact
                     soft
                     label=""
-                    icon="close"
-                    accessibilityLabel="Закрыть историю"
-                    run={() => open(undefined)}
-                  />
-                </View>
-                <Pressable
-                  style={{ flex: 1 }}
-                  onPress={(e) =>
-                    open(
-                      rows[current + (e.nativeEvent.locationX < 100 ? -1 : 1)]
-                        ?.id,
-                    )
-                  }
-                >
-                  <LinearGradient
-                    pointerEvents="none"
-                    colors={["#4d409c", "#163460", "#17182d"]}
-                    style={{
-                      flex: 1,
-                      borderRadius: 24,
-                      overflow: "hidden",
-                      justifyContent: story.has_photo ? "flex-end" : "center",
+                    accessibilityLabel="Удалить историю"
+                    icon="trash-outline"
+                    run={async () => {
+                      await api(url, s, undefined, "DELETE");
+                      onDeleted();
+                      onClose();
                     }}
-                  >
-                    {story.has_photo &&
-                      (ready ? (
-                        <Image
-                          source={{
-                            uri: "data:image/jpeg;base64," + src?.data,
-                          }}
-                          resizeMode="contain"
-                          style={{
-                            position: "absolute",
-                            width: "100%",
-                            height: "100%",
-                          }}
-                        />
-                      ) : (
-                        <ActivityIndicator />
-                      ))}
-                    {!!story.text && (
-                      <Text
-                        adjustsFontSizeToFit
-                        numberOfLines={14}
-                        style={{
-                          fontFamily: serif,
-                          fontSize: story.text.length > 95 ? 20 : 30,
-                          color: "white",
-                          padding: 22,
-                          textAlign: "center",
-                          backgroundColor: story.has_photo
-                            ? "#080914aa"
-                            : "transparent",
-                        }}
-                      >
-                        {story.text}
-                      </Text>
-                    )}
-                  </LinearGradient>
-                </Pressable>
+                  />
+                )}
+                <Btn
+                  compact
+                  soft
+                  label=""
+                  accessibilityLabel="Закрыть историю"
+                  icon="close"
+                  run={onClose}
+                />
               </View>
-            </SafeAreaView>
-          </SafeAreaProvider>
-        </Modal>
-      )}
-    </>
+            </View>
+          </View>
+        </SafeAreaView>
+      </SafeAreaProvider>
+    </Modal>
   );
 }

@@ -57,6 +57,7 @@ export function Appear({
     </Animated.View>
   );
 }
+export const TabInset = React.createContext(0);
 export const PageScroll = React.createContext<((field: View) => void) | null>(
   null,
 );
@@ -71,6 +72,7 @@ export function Page({
   reload?: () => Promise<void>;
   children: React.ReactNode;
 }) {
+  const inset = React.useContext(TabInset);
   const page = useRef<ScrollView>(null);
   const content = useRef<View>(null);
   const reveal = React.useCallback((field: View) => {
@@ -94,6 +96,7 @@ export function Page({
       <ScrollView
         ref={page}
         style={{ flex: 1 }}
+        scrollIndicatorInsets={{ bottom: inset }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         alwaysBounceVertical
@@ -113,7 +116,7 @@ export function Page({
           alignSelf: "center",
           paddingHorizontal: 16,
           paddingTop: 14,
-          paddingBottom: 24,
+          paddingBottom: 24 + inset,
           gap: 16,
         }}
       >
