@@ -66,7 +66,10 @@ def session(db, uid):
     db.execute(
         "INSERT INTO sessions(digest,owner_id) VALUES(%s,%s)", (digest(token), uid)
     )
-    return dict(token=token, id=uid)
+    settings = db.execute(
+        "SELECT public_profile,light_theme FROM accounts WHERE id=%s", (uid,)
+    ).fetchone()
+    return dict(token=token, id=uid, settings=settings)
 
 
 def challenge(db, email, password_hash):
@@ -185,3 +188,18 @@ def update(data: Profile, db: DB, user: Owner):
         ),
     )
     return profile(db, user)
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    public_profile: bool | None = None
+    light_theme: bool | None = None
+
+
+@app.patch("/settings")
+def preferences(data: Settings, db: DB, user: User):
+    return db.execute(
+        """UPDATE accounts SET public_profile=coalesce(%s,public_profile),
+        light_theme=coalesce(%s,light_theme) WHERE id=%s RETURNING public_profile,light_theme""",
+        (data.public_profile, data.light_theme, user),
+    ).fetchone()

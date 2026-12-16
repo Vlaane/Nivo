@@ -304,3 +304,52 @@ def test_search_and_story():
     assert client.get(path + "/photo", headers=b).status_code == 404
     assert client.get("/stories", headers=a).json() == []
     assert client.delete(path, headers=a).is_success
+
+
+def test_visiting_profiles():
+    data, a, uid = account()
+    _, b, _ = account()
+    profile = f"/people/{uid}"
+    wall = f"/feed?author_id={uid}"
+    client.put(
+        f"/profiles/{uid}",
+        headers=a,
+        json=dict(name="Анна", surname="Иванова", bio="О себе"),
+    )
+    pid = client.post(
+        "/posts", headers=a, json=dict(text="Стена", key=str(uuid4()))
+    ).json()["id"]
+    path = f"/posts/{pid}"
+
+    def visit():
+        return client.get(profile, headers=b).json()
+
+    assert visit()["details"] is None
+    assert visit()["name"] == "Анна Иванова"
+    assert client.get(wall, headers=b).json() == []
+    assert client.patch(
+        "/settings", headers=a, json={"public_profile": True}
+    ).is_success
+    assert client.patch("/settings", headers=a, json={"light_theme": True}).is_success
+    assert client.post("/login", json=data).json()["settings"] == dict(
+        public_profile=True, light_theme=True
+    )
+    assert visit()["details"]["bio"] == "О себе"
+    assert "email" not in visit() and "settings" not in visit()
+    assert client.get(wall, headers=b).json()[0]["author"] == uid
+    assert client.get("/feed", headers=b).json() == []
+    assert client.put(path + "/like", headers=b).is_success
+    assert client.post(
+        path + "/comments", headers=b, json={"text": "Привет"}
+    ).is_success
+    assert client.patch(
+        "/settings", headers=a, json={"public_profile": False}
+    ).is_success
+    assert client.get(path + "/comments", headers=b).status_code == 403
+    assert client.put(path + "/like", headers=b).status_code == 403
+    assert client.post(profile + "/invite", headers=b).is_success
+    assert visit()["details"] is None and visit()["relation"] == "sent"
+    assert client.get(wall, headers=b).json() == []
+    assert client.put("/friends/" + str(visit()["request_id"]), headers=a).is_success
+    assert visit()["relation"] == "friends" and visit()["details"]["bio"] == "О себе"
+    assert client.get(wall, headers=b).json()[0]["id"] == pid

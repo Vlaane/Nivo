@@ -38,7 +38,7 @@ def incoming_count(user: User, db: DB):
 @router.get("/friends")
 def friends(user: User, db: DB):
     return db.execute(
-        """SELECT f.id,a.name,a.avatar,f.accepted,f.recipient=%s AS incoming
+        """SELECT f.id,a.id AS user_id,a.name,a.avatar,f.accepted,f.recipient=%s AS incoming
  FROM friends f JOIN names a ON a.id=CASE WHEN f.sender=%s THEN f.recipient ELSE f.sender END
  WHERE %s IN(f.sender,f.recipient) ORDER BY f.id DESC""",
         (user, user, user),
@@ -101,25 +101,37 @@ def feed(
     mine: bool = False,
     community_id: int | None = None,
     q: str = "",
+    author_id: int | None = None,
 ):
+    if author_id is not None and (community_id is not None or mine):
+        raise HTTPException(422, "Укажите одну стену")
     if community_id is not None:
         member(db, user, community_id)
     rows = db.execute(
-        """SELECT p.id,p.text,p.photo,p.created_at,a.name,a.avatar,p.author=v.viewer AS owned,
+        """SELECT p.id,p.text,p.photo,p.created_at,p.author,a.name,a.avatar,p.author=%s AS owned,
  (SELECT count(*) FROM likes WHERE post=p.id) AS likes,
  EXISTS(SELECT FROM likes WHERE post=p.id AND author=%s) AS liked,
  ARRAY(SELECT json_build_object('id',c.id,'name',u.name,'avatar',u.avatar,'text',c.text) FROM comments c
  JOIN names u ON u.id=c.author WHERE c.post=p.id ORDER BY c.id) AS comments
- FROM post_access v JOIN posts p ON p.id=v.post_id JOIN names a ON p.author=a.id
- WHERE v.viewer=%s AND p.community_id IS NOT DISTINCT FROM %s AND p.id<%s AND (NOT %s OR p.author=v.viewer)
+ FROM posts p JOIN names a ON p.author=a.id
+ LEFT JOIN post_access v ON v.post_id=p.id AND v.viewer=%s
+ WHERE p.community_id IS NOT DISTINCT FROM %s AND p.id<%s AND (NOT %s OR p.author=%s)
+ AND (%s::int IS NULL OR p.author=%s)
+ AND (v.viewer IS NOT NULL OR (p.author=%s AND p.community_id IS NULL
+      AND EXISTS(SELECT FROM accounts WHERE id=p.author AND public_profile)))
  AND (%s='' OR strpos(translate(lower(p.text),'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ','абвгдеёжзийклмнопрстуфхцчшщъыьэюя'),%s)>0)
  ORDER BY p.id DESC LIMIT 10""",
         (
             user,
             user,
+            user,
             community_id,
             before if before is not None else 2147483648,
             mine,
+            user,
+            author_id,
+            author_id,
+            author_id,
             q.strip(),
             q.strip().lower(),
         ),
@@ -133,7 +145,10 @@ def feed(
 def visible(db, user, pid):
     if (
         db.execute(
-            "SELECT 1 FROM posts p JOIN post_access v ON p.id=v.post_id WHERE viewer=%s AND p.id=%s FOR KEY SHARE OF p",
+            """SELECT 1 FROM posts p LEFT JOIN post_access v ON p.id=v.post_id AND v.viewer=%s
+            WHERE p.id=%s AND (v.viewer IS NOT NULL OR (p.community_id IS NULL
+            AND EXISTS(SELECT FROM accounts WHERE id=p.author AND public_profile)))
+            FOR KEY SHARE OF p""",
             (user, pid),
         ).fetchone()
         is None
@@ -204,6 +219,25 @@ def people(q: str, user: User, db: DB):
         ORDER BY a.name,a.id LIMIT 20""",
         (user, user, user, user, user, terms),
     ).fetchall()
+
+
+@router.get("/people/{uid}")
+def person(uid: int, user: User, db: DB):
+    row = db.execute(
+        """SELECT a.id,n.name,n.avatar,f.id AS request_id,
+        CASE WHEN f.accepted THEN 'friends' WHEN f.sender=%s THEN 'sent'
+             WHEN f.recipient=%s THEN 'incoming' END AS relation,
+        CASE WHEN a.public_profile OR f.accepted OR a.id=%s THEN
+          json_build_object('cover',a.cover,'bio',a.bio,'city',a.city,
+          'occupation',a.occupation,'interests',a.interests) END AS details
+        FROM accounts a JOIN names n ON a.id=n.id LEFT JOIN friends f ON
+        (f.sender=%s AND f.recipient=a.id) OR (f.recipient=%s AND f.sender=a.id)
+        WHERE a.id=%s AND a.verified_at IS NOT NULL""",
+        (user, user, user, user, user, uid),
+    ).fetchone()
+    if not row:
+        raise HTTPException(404, "Профиль не найден")
+    return row
 
 
 @router.post("/people/{uid}/invite", status_code=201)
