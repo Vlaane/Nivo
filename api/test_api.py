@@ -96,3 +96,30 @@ def test_social():
         "/posts", headers=b, json=dict(text="Привет", key=str(uuid4()))
     ).is_success
     assert len(client.get("/feed", headers=a).json()) == 2
+    own = client.get("/feed?mine=true", headers=a).json()
+    assert [entry["id"] for entry in own] == [pid]
+    assert own[0]["created_at"]
+    assert client.get(f"/feed?mine=true&before={pid}", headers=a).json() == []
+
+
+def test_dismiss_pending_request():
+    recipient, a, _ = account()
+    _, b, _ = account()
+    _, other, _ = account()
+
+    def request_path():
+        response = client.post("/friends", headers=b, json={"email": recipient["email"]})
+        return f"/friends/{response.json()['id']}"
+
+    path = request_path()
+    assert client.delete(path, headers=other).status_code == 404
+    assert client.delete(path, headers=a).status_code == 204
+    assert client.get("/friends", headers=b).json() == []
+    path = request_path()
+    assert client.delete(path, headers=b).status_code == 204
+    assert client.get("/friends", headers=a).json() == []
+    assert client.put(path, headers=a).status_code == 403
+    path = request_path()
+    assert client.put(path, headers=a).is_success
+    assert client.delete(path, headers=b).status_code == 404
+    assert client.get("/friends", headers=a).json()[0]["accepted"]

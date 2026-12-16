@@ -8,7 +8,7 @@ import tempfile
 
 errors = []
 out = Path("docs/lean-mvp/screens")
-out.mkdir(exist_ok=True)
+out.mkdir(parents=True, exist_ok=True)
 
 
 def click(p, label):
@@ -24,14 +24,15 @@ def register(browser, name):
     p = browser.new_page(
         viewport=dict(width=390, height=844), is_mobile=True, has_touch=True
     )
-    p.set_default_timeout(6000)
+    p.set_default_timeout(15000)
     p.on("pageerror", lambda e: errors.append(str(e)))
     p.goto("http://127.0.0.1:8000")
+    p.get_by_placeholder("Email").wait_for()
     if name == "Анна":
         shot(p, "login")
     email = str(uuid4()) + "@example.org"
     p.get_by_placeholder("Email").fill(email)
-    p.get_by_placeholder("Пароль").fill("example-123")
+    p.get_by_placeholder("От 8 символов").fill("example-123")
     click(p, "Создать аккаунт")
     p.get_by_text("Машина времени").wait_for()
     if name == "Анна":
@@ -48,36 +49,71 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     browser = pw.chromium.launch(channel="chrome")
     a, email = register(browser, "Анна")
     click(a, "Карточка")
+    assert a.get_by_placeholder("Имя").input_value() == "Анна"
     shot(a, "card")
+    click(a, "Лагуна")
     with a.expect_download() as download:
         click(a, "Скачать PNG")
     path = Path(tmp) / "photo.png"
     download.value.save_as(path)
-    Image.open(path).verify()
+    with Image.open(path) as card:
+        assert card.getpixel((4, 4))[:3] == (7, 92, 105)
     click(a, "Лента")
     a.get_by_placeholder("Что нового?").fill("Сегодня гуляли у моря")
     with a.expect_file_chooser() as picker:
-        click(a, "+ Фото")
+        click(a, "Фото")
     picker.value.set_files(path)
     a.get_by_text("Убрать").wait_for()
+    click(a, "Друзья")
+    click(a, "Лента")
+    assert a.get_by_placeholder("Что нового?").input_value() == "Сегодня гуляли у моря"
+    a.get_by_text("Убрать", exact=True).wait_for()
     click(a, "Опубликовать")
     a.get_by_text("Сегодня гуляли у моря").wait_for()
     b, _ = register(browser, "Илья")
-    click(b, "Друзья")
+    click(b, "Лента")
+    click(b, "Добавить друга")
+    b.get_by_placeholder("Email друга").fill(email)
+    click(b, "Отправить заявку")
+    b.get_by_text("Заявка отправлена").wait_for()
+    click(b, "Отменить")
+    b.get_by_text("Заявка отправлена").wait_for(state="hidden")
     b.get_by_placeholder("Email друга").fill(email)
     click(b, "Отправить заявку")
     b.get_by_text("Заявка отправлена").wait_for()
     click(a, "Друзья")
+    click(a, "Отклонить")
+    a.get_by_text("Отклонить").wait_for(state="hidden")
+    click(b, "Обновить")
+    b.get_by_text("Заявка отправлена").wait_for(state="hidden")
+    b.get_by_placeholder("Email друга").fill(email)
+    click(b, "Отправить заявку")
+    b.get_by_text("Заявка отправлена").wait_for()
+    click(a, "Обновить")
     click(a, "Принять")
     a.get_by_text("Вы друзья").wait_for()
     click(b, "Лента")
-    b.get_by_text("♡", exact=False).click()
-    b.get_by_text("♥", exact=False).wait_for()
+    b.get_by_text("Сегодня гуляли у моря").wait_for()
+    click(b, "Мои записи")
+    b.get_by_text("Здесь будут ваши публикации.").wait_for()
+    assert not b.get_by_text("Сегодня гуляли у моря").count()
+    click(b, "Все записи")
+    b.get_by_role("button", name="Поставить лайк").click()
+    b.get_by_role("button", name="Убрать лайк").wait_for()
     b.get_by_placeholder("Комментарий").fill("В следующий раз я с вами!")
-    click(b, "Отправить")
+    b.get_by_role("button", name="Отправить", exact=True).click()
     b.get_by_text("В следующий раз я с вами!").wait_for()
     click(a, "Лента")
     a.get_by_text("В следующий раз я с вами!").wait_for()
     shot(a, "feed")
+    a.get_by_placeholder("Что нового?").fill("Личный черновик")
+    click(a, "Профиль")
+    click(a, "Выйти")
+    click(a, "Войти")
+    a.get_by_placeholder("Email").fill(email)
+    a.get_by_placeholder("Введите пароль").fill("example-123")
+    a.get_by_role("button", name="Войти", exact=True).click()
+    a.get_by_text("Сегодня гуляли у моря").wait_for()
+    assert a.get_by_placeholder("Что нового?").input_value() == ""
     browser.close()
     assert not errors, errors

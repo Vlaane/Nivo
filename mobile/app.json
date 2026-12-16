@@ -4,7 +4,7 @@
     "slug": "socialapp",
     "version": "1.0.0",
     "userInterfaceStyle": "light",
-    "web": { "bundler": "metro" },
+    "web": { "bundler": "metro", "favicon": "./assets/coast.png" },
     "plugins": [
       [
         "expo-image-picker",
