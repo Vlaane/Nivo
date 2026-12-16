@@ -46,3 +46,26 @@ CREATE TABLE IF NOT EXISTS email_challenges (
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT '';
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS occupation text NOT NULL DEFAULT '';
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS interests text NOT NULL DEFAULT '';
+
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS surname text NOT NULL DEFAULT '';
+CREATE TABLE IF NOT EXISTS communities (
+ id serial PRIMARY KEY, owner_id int NOT NULL REFERENCES accounts,
+ title text NOT NULL, description text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memberships (
+ community_id int REFERENCES communities, member_id int REFERENCES accounts,
+ PRIMARY KEY(community_id,member_id)
+);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS community_id int REFERENCES communities;
+CREATE INDEX IF NOT EXISTS wall_posts ON posts(community_id,id);
+CREATE TABLE IF NOT EXISTS stories (
+ id serial PRIMARY KEY, author int NOT NULL REFERENCES accounts, text text NOT NULL,
+ photo bytea, expires timestamptz NOT NULL DEFAULT now()+interval '24 hours'
+);
+CREATE INDEX IF NOT EXISTS live_stories ON stories(expires);
+CREATE OR REPLACE VIEW post_access AS
+ SELECT p.id AS post_id,v.viewer FROM posts p JOIN audience v ON p.author=v.author
+ WHERE p.community_id IS NULL
+ UNION ALL SELECT p.id,m.member_id FROM posts p JOIN memberships m USING(community_id);
+CREATE OR REPLACE VIEW names AS
+ SELECT id,trim(name||' '||surname) AS name FROM accounts;

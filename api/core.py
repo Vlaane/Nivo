@@ -54,6 +54,7 @@ class Profile(BaseModel):
     bio: str = Field(max_length=400)
     city: str = Field(default="", max_length=80)
     occupation: str = Field(default="", max_length=100)
+    surname: str = Field(default="", max_length=60)
     interests: str = Field(default="", max_length=200)
 
 
@@ -155,14 +156,23 @@ Owner = Annotated[int, Depends(owner)]
 @app.get("/profiles/{uid}")
 def profile(db: DB, user: Owner):
     return db.execute(
-        "SELECT name,bio,city,occupation,interests FROM accounts WHERE id=%s", (user,)
+        "SELECT name,bio,city,occupation,interests,surname FROM accounts WHERE id=%s",
+        (user,),
     ).fetchone()
 
 
 @app.put("/profiles/{uid}")
 def update(data: Profile, db: DB, user: Owner):
     db.execute(
-        "UPDATE accounts SET name=%s,bio=%s,city=%s,occupation=%s,interests=%s WHERE id=%s",
-        (data.name, data.bio, data.city, data.occupation, data.interests, user),
+        "UPDATE accounts SET name=%s,bio=%s,city=%s,occupation=%s,interests=%s,surname=%s WHERE id=%s",
+        (
+            data.name,
+            data.bio,
+            data.city,
+            data.occupation,
+            data.interests,
+            data.surname,
+            user,
+        ),
     )
     return data

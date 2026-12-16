@@ -78,6 +78,7 @@ def test_profile():
         city="Калининград",
         occupation="Дизайнер",
         interests="Кино",
+        surname="Соколова",
     )
     assert client.put(path, json=profile, headers=a).is_success
     assert client.put(path, json=dict(profile, name="Б"), headers=b).status_code == 403
@@ -219,3 +220,66 @@ def test_expiry_resend_and_existing_account():
     valid = client.post("/verify", json=dict(second, code=codes[data["email"]]))
     assert valid.json()["id"] == uid
     assert client.get(f"/profiles/{uid}", headers=headers).status_code == 401
+
+
+def test_community_wall():
+    _, a, _ = account()
+    _, b, _ = account()
+    group = dict(title="Клуб", description="Город")
+    cid = client.post("/communities", headers=a, json=group).json()["id"]
+    path = f"/communities/{cid}"
+    membership = path + "/membership"
+    wall = f"/feed?community_id={cid}"
+    post = dict(key=str(uuid4()), text="Информация", community_id=cid)
+    assert client.get(wall, headers=b).status_code == 403
+    assert client.post("/posts", headers=b, json=post).status_code == 403
+    assert client.put(path, headers=b, json=group).status_code == 403
+    assert (
+        client.put(
+            path, headers=a, json=dict(group, description="Наш клуб")
+        ).status_code
+        == 204
+    )
+    assert client.put(membership, headers=b).status_code == 204
+    assert client.delete(membership, headers=a).status_code == 403
+    pid = client.post("/posts", headers=a, json=post).json()["id"]
+    assert client.get("/feed", headers=a).json() == []
+    assert client.get(wall, headers=b).json()[0]["id"] == pid
+    assert client.put(f"/posts/{pid}/like", headers=b).is_success
+    assert client.delete(membership, headers=b).is_success
+    assert client.get(f"/posts/{pid}/comments", headers=b).status_code == 403
+
+
+def test_search_and_story():
+    import base64, io, os, psycopg
+    from PIL import Image
+
+    _, a, uid = account()
+    _, b, _ = account()
+    suffix = uuid4().hex[:8]
+    profile = dict(name="Алёна", surname="Озёрова" + suffix, bio="Секрет")
+    assert client.put(f"/profiles/{uid}", headers=a, json=profile).is_success
+    result = client.get(
+        "/people", headers=b, params={"q": "ОЗЁРОВА" + suffix + " алё"}
+    ).json()
+    assert result == [dict(id=uid, name="Алёна Озёрова" + suffix, relation=None)]
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 3)).save(buf, "JPEG")
+    sid = client.post(
+        "/stories",
+        headers=a,
+        json=dict(photo=base64.b64encode(buf.getvalue()).decode()),
+    ).json()["id"]
+    path = f"/stories/{sid}"
+    assert client.get("/stories", headers=b).json() == []
+    assert client.get(path + "/photo", headers=b).status_code == 404
+    fid = client.post(f"/people/{uid}/invite", headers=b).json()["id"]
+    assert client.put(f"/friends/{fid}", headers=a).is_success
+    assert client.get(path + "/photo", headers=b).is_success
+    assert client.get("/stories", headers=b).json()[0]["id"] == sid
+    assert client.delete(path, headers=b).status_code == 403
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        db.execute("UPDATE stories SET expires=now() WHERE id=%s", (sid,))
+    assert client.get(path + "/photo", headers=b).status_code == 404
+    assert client.get("/stories", headers=a).json() == []
+    assert client.delete(path, headers=a).is_success
