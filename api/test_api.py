@@ -353,3 +353,73 @@ def test_visiting_profiles():
     assert client.put("/friends/" + str(visit()["request_id"]), headers=a).is_success
     assert visit()["relation"] == "friends" and visit()["details"]["bio"] == "О себе"
     assert client.get(wall, headers=b).json()[0]["id"] == pid
+
+
+def test_wall_roles():
+    _, owner, oid = account()
+    _, guest, uid = account()
+    _, other, other_id = account()
+    group = dict(title="Новости", description="Анонсы", posting="staff")
+    cid = client.post("/communities", headers=owner, json=group).json()["id"]
+    path = f"/communities/{cid}"
+    membership = path + "/membership"
+    role = path + f"/members/{uid}"
+
+    def post(who):
+        return client.post(
+            "/posts",
+            headers=who,
+            json=dict(text="Запись", community_id=cid, key=str(uuid4())),
+        )
+
+    def allowed():
+        return next(
+            g
+            for g in client.get("/communities", headers=guest).json()
+            if g["id"] == cid
+        )["can_post"]
+
+    def mode(value):
+        assert client.put(
+            path, headers=owner, json=dict(group, posting=value)
+        ).is_success
+
+    assert client.put(membership, headers=guest).is_success
+    assert client.put(membership, headers=other).is_success
+    assert not allowed() and post(guest).status_code == 403
+    assert (
+        client.put(role, headers=guest, json={"role": "moderator"}).status_code == 403
+    )
+    assert client.put(role, headers=owner, json={"role": "moderator"}).is_success
+    assert allowed() and post(guest).is_success
+    assert (
+        client.put(
+            path + f"/members/{other_id}", headers=guest, json={"role": "moderator"}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.put(
+            path + f"/members/{oid}", headers=owner, json={"role": "blocked"}
+        ).status_code
+        == 403
+    )
+    mode("owner")
+    assert not allowed() and post(guest).status_code == 403
+    pid = post(owner).json()["id"]
+    assert client.post(
+        f"/posts/{pid}/comments", headers=guest, json={"text": "Ок"}
+    ).is_success
+    assert client.delete(membership, headers=guest).is_success
+    assert client.put(membership, headers=guest).is_success
+    mode("staff")
+    assert not allowed()
+    mode("all")
+    assert allowed()
+    assert client.put(role, headers=owner, json={"role": "blocked"}).is_success
+    assert client.delete(membership, headers=guest).is_success
+    assert client.put(membership, headers=guest).is_success
+    assert not allowed() and post(guest).status_code == 403 and post(other).is_success
+    assert client.put(role, headers=owner, json={"role": "member"}).is_success
+    assert allowed() and post(guest).is_success
+    assert client.delete(path, headers=owner).is_success

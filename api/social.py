@@ -1,4 +1,4 @@
-from groups import member
+from groups import member, require_publisher
 import base64
 from photos import normalize
 from uuid import UUID
@@ -78,7 +78,7 @@ class Post(Message):
 @router.post("/posts")
 def publish(data: Post, user: User, db: DB):
     if data.community_id is not None:
-        member(db, user, data.community_id)
+        require_publisher(db, user, data.community_id)
     photo = normalize(data.photo) if data.photo is not None else None
     fingerprint = sha256(data.text.encode() + b"\x00" + (photo or b"")).hexdigest()
     row = db.execute(

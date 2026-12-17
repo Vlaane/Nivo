@@ -1,3 +1,4 @@
+from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
 from photos import profile_image
@@ -6,7 +7,11 @@ from core import User, DB
 router = APIRouter(prefix="/communities")
 
 
+Posting = Literal["all", "staff", "owner"]
+
+
 class Community(BaseModel):
+    posting: Posting | None = None
     model_config = ConfigDict(str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=60)
     avatar: str | None = Field(default=None, max_length=8000000)
@@ -15,7 +20,7 @@ class Community(BaseModel):
 
 def member(db, user, cid):
     # Lock the parent before the membership, in the same order as removal.
-    db.execute("SELECT id FROM communities WHERE id=%s FOR KEY SHARE", (cid,))
+    db.execute("SELECT id FROM communities WHERE id=%s FOR SHARE", (cid,))
     if not db.execute(
         "SELECT 1 FROM memberships WHERE community_id=%s AND member_id=%s FOR SHARE",
         (cid, user),
@@ -26,19 +31,26 @@ def member(db, user, cid):
 @router.get("")
 def catalog(db: DB, user: User):
     return db.execute(
-        """SELECT c.id,c.title,c.description,c.avatar,c.owner_id=%s AS owned,
+        """SELECT c.id,c.title,c.description,c.avatar,c.posting,c.owner_id=%s AS owned,
+    coalesce(bool_or(m.can_post AND m.member_id=%s),false) AS can_post,
     count(m.member_id) AS members,bool_or(m.member_id=%s) AS joined
-    FROM communities c JOIN memberships m ON m.community_id=c.id
+    FROM communities c JOIN wall_permissions m ON m.community_id=c.id
     GROUP BY c.id ORDER BY joined DESC,c.id DESC""",
-        (user, user),
+        (user, user, user),
     ).fetchall()
 
 
 @router.post("", status_code=201)
 def create(data: Community, db: DB, user: User):
     row = db.execute(
-        "INSERT INTO communities(title,description,owner_id,avatar) VALUES(%s,%s,%s,%s) RETURNING id",
-        (data.title, data.description, user, profile_image(data.avatar, 192)),
+        "INSERT INTO communities(title,description,owner_id,avatar,posting) VALUES(%s,%s,%s,%s,%s) RETURNING id",
+        (
+            data.title,
+            data.description,
+            user,
+            profile_image(data.avatar, 192),
+            data.posting or "all",
+        ),
     ).fetchone()
     db.execute("INSERT INTO memberships VALUES(%s,%s)", (row["id"], user))
     return row
@@ -47,10 +59,11 @@ def create(data: Community, db: DB, user: User):
 @router.put("/{cid}", status_code=204)
 def change(cid: int, data: Community, db: DB, user: User):
     if not db.execute(
-        "UPDATE communities SET title=%s,description=%s,avatar=CASE WHEN %s THEN %s ELSE avatar END WHERE id=%s AND owner_id=%s",
+        "UPDATE communities SET title=%s,description=%s,posting=coalesce(%s,posting),avatar=CASE WHEN %s THEN %s ELSE avatar END WHERE id=%s AND owner_id=%s",
         (
             data.title,
             data.description,
+            data.posting,
             "avatar" in data.model_fields_set,
             profile_image(data.avatar, 192),
             cid,
@@ -73,6 +86,7 @@ def join(cid: int, db: DB, user: User):
 
 @router.delete("/{cid}/membership", status_code=204)
 def leave(cid: int, db: DB, user: User):
+    db.execute("SELECT id FROM communities WHERE id=%s FOR UPDATE", (cid,))
     if not db.execute(
         """DELETE FROM memberships m USING communities c
         WHERE c.id=m.community_id AND c.id=%s AND m.member_id=%s AND c.owner_id<>%s""",
@@ -80,16 +94,65 @@ def leave(cid: int, db: DB, user: User):
     ).rowcount:
         raise HTTPException(403, "Создатель остаётся участником сообщества")
 
+    db.execute(
+        "DELETE FROM wall_roles WHERE community_id=%s AND user_id=%s AND role='moderator'",
+        (cid, user),
+    )
+
+
+class Role(BaseModel):
+    role: Literal["moderator", "member", "blocked"]
+
+
+@router.put("/{cid}/members/{uid}", status_code=204)
+def set_role(cid: int, uid: int, data: Role, db: DB, user: User):
+    if (
+        uid == user
+        or not db.execute(
+            "SELECT id FROM communities WHERE id=%s AND owner_id=%s FOR UPDATE",
+            (cid, user),
+        ).fetchone()
+    ):
+        raise HTTPException(
+            403, "Только администратор может менять права других участников"
+        )
+    if not db.execute(
+        "SELECT 1 FROM memberships WHERE community_id=%s AND member_id=%s", (cid, uid)
+    ).fetchone():
+        raise HTTPException(404, "Участник не найден")
+    if data.role == "member":
+        db.execute(
+            "DELETE FROM wall_roles WHERE community_id=%s AND user_id=%s", (cid, uid)
+        )
+    else:
+        db.execute(
+            """INSERT INTO wall_roles(community_id,user_id,role) VALUES(%s,%s,%s)
+        ON CONFLICT(community_id,user_id) DO UPDATE SET role=excluded.role""",
+            (cid, uid, data.role),
+        )
+
+
+def require_publisher(db, user, cid):
+    member(db, user, cid)
+    if not db.execute(
+        "SELECT 1 FROM wall_permissions WHERE community_id=%s AND member_id=%s AND can_post",
+        (cid, user),
+    ).fetchone():
+        raise HTTPException(
+            403, "Вам недоступна публикация на этой стене. Обновите сообщество."
+        )
+
 
 @router.get("/{cid}/members")
 def members(cid: int, db: DB, user: User):
     member(db, user, cid)
     return db.execute(
-        """SELECT n.id,n.name,n.avatar,n.id=c.owner_id AS admin
-        FROM communities c JOIN memberships m ON m.community_id=c.id
+        """SELECT n.id,n.name,n.avatar,n.id=c.owner_id AS admin,
+        CASE WHEN c.owner_id=%s OR m.role='moderator' THEN m.role ELSE 'member' END AS role
+        FROM communities c JOIN wall_permissions m ON m.community_id=c.id
         JOIN names n ON n.id=m.member_id WHERE c.id=%s
         ORDER BY admin DESC,n.name,n.id""",
-        (cid,),
+        (user, cid),
     ).fetchall()
 
 

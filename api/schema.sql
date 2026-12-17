@@ -77,3 +77,18 @@ ALTER TABLE accounts ADD COLUMN IF NOT EXISTS public_profile boolean NOT NULL DE
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS light_theme boolean NOT NULL DEFAULT true;
 ALTER TABLE accounts ALTER COLUMN light_theme SET DEFAULT true;
 CREATE INDEX IF NOT EXISTS personal_wall ON posts(author,id) WHERE community_id IS NULL;
+
+ALTER TABLE communities ADD COLUMN IF NOT EXISTS posting text NOT NULL DEFAULT 'all'
+ CHECK (posting IN ('all','staff','owner'));
+CREATE TABLE IF NOT EXISTS wall_roles (
+ community_id int REFERENCES communities ON DELETE CASCADE,
+ user_id int REFERENCES accounts,
+ role text NOT NULL CHECK (role IN ('moderator','blocked')),
+ PRIMARY KEY (community_id,user_id)
+);
+CREATE OR REPLACE VIEW wall_permissions AS
+ SELECT m.community_id,m.member_id,coalesce(r.role,'member') AS role,
+ (m.member_id=c.owner_id OR (c.posting='all' AND r.role IS DISTINCT FROM 'blocked')
+  OR (c.posting='staff' AND r.role IS NOT DISTINCT FROM 'moderator')) AS can_post
+ FROM memberships m JOIN communities c ON c.id=m.community_id
+ LEFT JOIN wall_roles r ON r.community_id=m.community_id AND r.user_id=m.member_id;
