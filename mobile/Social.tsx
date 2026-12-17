@@ -61,8 +61,6 @@ export function Friends({
 }) {
   const { common, accent, line } = useTheme();
   const [revision, bump] = useState(0);
-  const [adding, setAdding] = useState(initialInvite);
-  const [email, setEmail] = useState("");
   const [list, setList] = useState<Friend[]>();
   const [error, setError] = useState("");
   const request = useRef(0);
@@ -93,13 +91,6 @@ export function Friends({
     )
       void load();
   }, [pending]);
-  async function invite() {
-    if (!email.trim().includes("@")) throw Error("Введите email друга");
-    await api("/friends", s, { email: email.trim() });
-    setEmail((current) => (current === email ? "" : current));
-    setAdding(false);
-    await load();
-  }
   async function respond(id: number, method: "PUT" | "DELETE") {
     await api("/friends/" + id, s, undefined, method);
     await load();
@@ -117,34 +108,12 @@ export function Friends({
   ];
   return (
     <Page title="Друзья" reload={load}>
-      <People s={s} reload={load} revision={revision} />
-      <Btn
-        soft
-        lavender
-        icon={adding ? "close" : "person-add-outline"}
-        label={adding ? "Закрыть" : "Добавить друга"}
-        run={() => setAdding(!adding)}
+      <People
+        s={s}
+        reload={load}
+        revision={revision}
+        autoFocus={initialInvite}
       />
-      {adding && (
-        <Appear>
-          <Box>
-            <Field
-              label="Пригласить в свой круг"
-              placeholder="Email друга"
-              value={email}
-              onChangeText={setEmail}
-              icon="mail-outline"
-              autoCorrect={false}
-              keyboardType="email-address"
-            />
-            <Btn
-              icon="person-add-outline"
-              label="Отправить заявку"
-              run={invite}
-            />
-          </Box>
-        </Appear>
-      )}
       {error ? (
         <Text style={common.error}>{error}</Text>
       ) : !list ? (
@@ -153,7 +122,7 @@ export function Friends({
         !list.length && (
           <Text style={common.hint}>
             Здесь появятся друзья и заявки. Найдите человека по имени или
-            пригласите по почте.
+            фамилии.
           </Text>
         )
       )}

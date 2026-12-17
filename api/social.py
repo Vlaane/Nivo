@@ -4,37 +4,11 @@ import base64
 from photos import normalize
 from uuid import UUID
 from fastapi import HTTPException, APIRouter, Query
-from pydantic import BaseModel, Field, EmailStr, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict
 from core import DB, User
 from hashlib import sha256
 
 router = APIRouter()
-
-
-class Invite(BaseModel):
-    email: EmailStr
-
-
-@router.post(
-    "/friends",
-    **c.operation(
-        "Друзья",
-        "Отправить заявку по email",
-        c.Identifier,
-        409,
-        description="Возвращает идентификатор заявки.",
-    )
-)
-def invite(data: Invite, user: User, db: DB):
-    row = db.execute(
-        """INSERT INTO friends(sender,recipient)
- SELECT %s,id FROM accounts WHERE email=%s AND id<>%s
- ON CONFLICT DO NOTHING RETURNING id""",
-        (user, data.email.lower(), user),
-    ).fetchone()
-    if not row:
-        raise HTTPException(409, "Проверьте адрес и список заявок")
-    return row
 
 
 @router.get(

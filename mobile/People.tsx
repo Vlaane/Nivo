@@ -12,10 +12,12 @@ export function People({
   s,
   reload,
   revision,
+  autoFocus,
 }: {
   s: Session;
   reload: () => Promise<void>;
   revision: number;
+  autoFocus: boolean;
 }) {
   const { common, accent } = useTheme();
   const [term, type] = useState(""),
@@ -46,6 +48,7 @@ export function People({
   return (
     <>
       <Field
+        autoFocus={autoFocus}
         icon="search-outline"
         placeholder="Имя или фамилия"
         maxLength={125}

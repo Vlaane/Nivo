@@ -469,96 +469,26 @@
         ]
       }
     },
-    "/friends": {
+    "/friends/incoming-count": {
       "get": {
         "tags": [
           "Друзья"
         ],
-        "summary": "Список друзей и заявок",
-        "description": "id — идентификатор связи, user_id — профиль. Входящая заявка имеет incoming=true и accepted=false.",
-        "operationId": "friends_friends_get",
+        "summary": "Посчитать входящие заявки",
+        "operationId": "incoming_count_friends_incoming_count_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Request"
-                  },
-                  "type": "array",
-                  "title": "Response Friends Friends Get"
+                  "$ref": "#/components/schemas/Count"
                 }
               }
             }
           },
           "401": {
             "description": "Требуется вход или указаны неверные данные",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Проверьте параметры, тело запроса и формат фотографии",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvalidInput"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
-      "post": {
-        "tags": [
-          "Друзья"
-        ],
-        "summary": "Отправить заявку по email",
-        "description": "Возвращает идентификатор заявки.",
-        "operationId": "invite_friends_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Invite"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Identifier"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Требуется вход или указаны неверные данные",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Конфликт данных или повторное действие",
             "content": {
               "application/json": {
                 "schema": {
@@ -585,20 +515,25 @@
         ]
       }
     },
-    "/friends/incoming-count": {
+    "/friends": {
       "get": {
         "tags": [
           "Друзья"
         ],
-        "summary": "Посчитать входящие заявки",
-        "operationId": "incoming_count_friends_incoming_count_get",
+        "summary": "Список друзей и заявок",
+        "description": "id — идентификатор связи, user_id — профиль. Входящая заявка имеет incoming=true и accepted=false.",
+        "operationId": "friends_friends_get",
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Count"
+                  "items": {
+                    "$ref": "#/components/schemas/Request"
+                  },
+                  "type": "array",
+                  "title": "Response Friends Friends Get"
                 }
               }
             }
@@ -2686,20 +2621,6 @@
           "detail"
         ],
         "title": "InvalidInput"
-      },
-      "Invite": {
-        "properties": {
-          "email": {
-            "type": "string",
-            "format": "email",
-            "title": "Email"
-          }
-        },
-        "type": "object",
-        "required": [
-          "email"
-        ],
-        "title": "Invite"
       },
       "Member": {
         "properties": {

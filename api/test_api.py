@@ -126,9 +126,7 @@ def test_social():
         client.post(path + "/comments", headers=b, json=dict(text="!")).status_code
         == 403
     )
-    fid = client.post("/friends", headers=b, json=dict(email=data["email"])).json()[
-        "id"
-    ]
+    fid = client.post(f"/people/{uid}/invite", headers=b).json()["id"]
     assert client.put(f"/friends/{fid}", headers=b).status_code == 403
     assert client.get("/feed", headers=b).json() == []
     assert client.get("/friends/incoming-count", headers=a).json()["pending"] == 1
@@ -176,14 +174,12 @@ def test_social():
 
 
 def test_dismiss_pending_request():
-    recipient, a, _ = account()
+    _, a, uid = account()
     _, b, _ = account()
     _, other, _ = account()
 
     def request_path():
-        response = client.post(
-            "/friends", headers=b, json={"email": recipient["email"]}
-        )
+        response = client.post(f"/people/{uid}/invite", headers=b)
         return f"/friends/{response.json()['id']}"
 
     path = request_path()
@@ -433,7 +429,7 @@ def test_swagger_contract():
     assert spec == json.loads(destination.read_text(encoding="utf-8"))
     assert client.get("/docs").is_success
     operations = [op for methods in spec["paths"].values() for op in methods.values()]
-    assert len(operations) == 34
+    assert len(operations) == 33
     for path, methods in spec["paths"].items():
         for op in methods.values():
             assert op["tags"] and op["summary"]
