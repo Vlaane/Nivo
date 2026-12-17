@@ -476,3 +476,42 @@ def test_registration_paused(monkeypatch):
     assert client.post("/register", json=data).status_code == 503
     assert not codes
     assert client.post("/login", json=data).status_code == 401
+
+
+def test_temporary_gmail(monkeypatch):
+    import base64
+    import delivery
+    import hmac
+    import httpx
+    import json
+
+    secret = "a" * 64
+    monkeypatch.setenv("NIVO_GMAIL_SECRET", secret)
+    monkeypatch.setenv("NIVO_GMAIL_URL", "https://script.google.com/macros/s/test/exec")
+    monkeypatch.setenv("NIVO_GMAIL_UNTIL", "500")
+    monkeypatch.setattr(delivery, "time", type("Clock", (), {"time": lambda: 400}))
+    result = "sent"
+
+    def handler(request):
+        if request.method == "POST":
+            body = json.loads(request.content)
+            signature = hmac.digest(secret.encode(), body["payload"].encode(), "sha256")
+            assert base64.b64decode(body["signature"]) == signature
+            assert json.loads(body["payload"])["code"] == "001234"
+            return httpx.Response(
+                302, headers={"location": "https://script.googleusercontent.com/result"}
+            )
+        return httpx.Response(200, text=result)
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        delivery.httpx,
+        "Client",
+        lambda **kw: client(transport=httpx.MockTransport(handler)),
+    )
+    assert delivery.temporary_gmail("user@example.org", "001234")
+    result = "limit"
+    with pytest.raises(core.HTTPException):
+        delivery.temporary_gmail("user@example.org", "001234")
+    monkeypatch.setenv("NIVO_GMAIL_UNTIL", "400")
+    assert not delivery.temporary_gmail("user@example.org", "001234")
