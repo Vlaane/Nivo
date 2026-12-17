@@ -46,7 +46,7 @@ export function People({
   return (
     <>
       <Field
-        icon="search"
+        icon="search-outline"
         placeholder="Имя или фамилия"
         maxLength={125}
         value={term}

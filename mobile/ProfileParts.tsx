@@ -1,5 +1,6 @@
+import { Press, Appear } from "./Motion";
 import React, { useState } from "react";
-import { Image, Pressable, Text, View, Switch } from "react-native";
+import { Image, Platform, Text, View, Switch } from "react-native";
 import {
   api,
   Avatar,
@@ -26,16 +27,19 @@ export function ProfileLink({
 }) {
   const open = React.useContext(OpenProfile);
   const { common } = useTheme();
-  const style = [common.row, { flex: 1 }];
+  const style = [
+    common.row,
+    { flex: 1, minWidth: 0, minHeight: 44, borderRadius: 12 },
+  ];
   return open ? (
-    <Pressable
+    <Press
       style={style}
       accessibilityRole="button"
       accessibilityLabel={"Профиль · " + name}
       onPress={() => open(id)}
     >
       {children}
-    </Pressable>
+    </Press>
   ) : (
     <View style={style}>{children}</View>
   );
@@ -84,7 +88,12 @@ export function ProfileHeader({
         <Text
           style={[
             common.label,
-            { fontFamily: font.heavy, fontSize: 23, textAlign: "center" },
+            {
+              fontFamily: font.bold,
+              fontSize: 23,
+              lineHeight: 29,
+              textAlign: "center",
+            },
           ]}
         >
           {displayName}
@@ -114,7 +123,7 @@ export function ProfileSettings({
   s: Session;
   saved: (prefs: Preferences) => void;
 }) {
-  const { common, accent, muted } = useTheme();
+  const { common, accent, material } = useTheme();
   const [open, toggle] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -139,31 +148,37 @@ export function ProfileSettings({
         run={() => toggle(!open)}
       />
       {open && (
-        <Box>
-          {(
-            [
-              ["light_theme", "Светлая тема"],
-              ["public_profile", "Открытый профиль"],
-            ] as const
-          ).map(([key, title]) => (
-            <View key={key} style={common.between}>
-              <Text style={[common.label, { flex: 1 }]}>{title}</Text>
-              <Switch
-                accessibilityLabel={title}
-                value={s.settings[key]}
-                disabled={busy}
-                trackColor={{ true: accent, false: muted }}
-                onValueChange={(value) => update(key, value)}
-              />
-            </View>
-          ))}
-          <Text style={common.hint}>
-            {s.settings.public_profile
-              ? "Профиль и стену видят все, кто вошёл в Nivo. Истории доступны только друзьям."
-              : "Сведения и стену видят только друзья. Остальным доступны имя, аватар и кнопка заявки."}
-          </Text>
-          {!!error && <Text style={common.error}>{error}</Text>}
-        </Box>
+        <Appear sheet>
+          <Box>
+            {(
+              [
+                ["light_theme", "Светлая тема"],
+                ["public_profile", "Открытый профиль"],
+              ] as const
+            ).map(([key, title]) => (
+              <View key={key} style={[common.between, { minHeight: 44 }]}>
+                <Text style={[common.label, { flex: 1 }]}>{title}</Text>
+                <Switch
+                  accessibilityLabel={title}
+                  value={s.settings[key]}
+                  disabled={busy}
+                  trackColor={{ true: accent, false: material.switchTrack }}
+                  thumbColor={material.switchThumb}
+                  {...(Platform.OS === "web"
+                    ? { activeThumbColor: material.switchThumb }
+                    : {})}
+                  onValueChange={(value) => update(key, value)}
+                />
+              </View>
+            ))}
+            <Text style={common.hint}>
+              {s.settings.public_profile
+                ? "Профиль и стену видят все, кто вошёл в Nivo. Истории доступны только друзьям."
+                : "Сведения и стену видят только друзья. Остальным доступны имя, аватар и кнопка заявки."}
+            </Text>
+            {!!error && <Text style={common.error}>{error}</Text>}
+          </Box>
+        </Appear>
       )}
     </>
   );

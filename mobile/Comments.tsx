@@ -22,7 +22,7 @@ export function Comments({
   update: (rows: Reply[]) => void;
   close: () => void;
 }) {
-  const { common, line } = useTheme();
+  const { common } = useTheme();
   const [text, setText] = useState(""),
     [loading, setLoading] = useState(true),
     [sending, setSending] = useState(false),
@@ -76,9 +76,7 @@ export function Comments({
     }
   }
   return (
-    <View
-      style={{ gap: 10, borderTopWidth: 1, borderColor: line, paddingTop: 10 }}
-    >
+    <View style={common.panel}>
       <View style={common.between}>
         <Text style={common.label}>Комментарии · {rows.length}</Text>
         <Btn
@@ -101,15 +99,14 @@ export function Comments({
         contentContainerStyle={{ gap: 12 }}
       >
         {!!error && <Text style={common.error}>{error}</Text>}
-        {!rows.length && !loading && !error && (
-          <Text style={common.hint}>Напишите первый комментарий</Text>
-        )}
         {rows.map((c) => (
           <View key={c.id} style={[common.row, { alignItems: "flex-start" }]}>
             <Avatar photo={c.avatar} name={c.name} size={30} />
             <View style={{ flex: 1, gap: 3 }}>
               <Text style={common.label}>{c.name}</Text>
-              <Text style={common.body}>{c.text}</Text>
+              <Text style={[common.body, { fontSize: 15, lineHeight: 21 }]}>
+                {c.text}
+              </Text>
             </View>
           </View>
         ))}
@@ -120,7 +117,7 @@ export function Comments({
             autoFocus
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder="Комментарий"
+            placeholder="Написать комментарий"
             value={text}
             onChangeText={setText}
             multiline

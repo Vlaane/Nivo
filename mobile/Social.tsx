@@ -1,3 +1,4 @@
+import { useReducedMotion } from "./Motion";
 import { ProfileLink } from "./ProfileParts";
 import { Page, Appear } from "./Page";
 import { Comments, Reply } from "./Comments";
@@ -19,7 +20,7 @@ import {
   Box,
   Field,
   Btn,
-  serif,
+  Dialog,
   Landscape,
 } from "./ui";
 
@@ -118,6 +119,8 @@ export function Friends({
     <Page title="Друзья" reload={load}>
       <People s={s} reload={load} revision={revision} />
       <Btn
+        soft
+        lavender
         icon={adding ? "close" : "person-add-outline"}
         label={adding ? "Закрыть" : "Добавить друга"}
         run={() => setAdding(!adding)}
@@ -158,8 +161,11 @@ export function Friends({
         ({ title, people }) =>
           people &&
           people.length > 0 && (
-            <View key={title} style={{ gap: 10 }}>
-              <Text style={[common.label, { fontFamily: serif, fontSize: 20 }]}>
+            <View
+              key={title}
+              style={{ gap: 8, paddingTop: 6, paddingHorizontal: 4 }}
+            >
+              <Text style={common.section}>
                 {title} · {people.length}
               </Text>
               {people.map((friend) => (
@@ -169,7 +175,7 @@ export function Friends({
                     gap: 10,
                     paddingVertical: 12,
                     borderBottomColor: line,
-                    borderBottomWidth: 1,
+                    borderBottomWidth: people.length > 1 ? 1 : 0,
                   }}
                 >
                   <View style={common.row}>
@@ -224,6 +230,7 @@ export function Friends({
 }
 
 function Photo({ src }: { src: string }) {
+  const reduce = useReducedMotion();
   const uri = "data:image/jpeg;base64," + src;
   const [ratio, setRatio] = useState(1);
   useEffect(() => {
@@ -256,7 +263,7 @@ function Photo({ src }: { src: string }) {
       {opened && (
         <Modal
           visible
-          animationType="fade"
+          animationType={reduce ? "none" : "fade"}
           onRequestClose={() => setOpened(false)}
         >
           <SafeAreaProvider style={{ backgroundColor: "#000" }}>
@@ -352,17 +359,19 @@ function Composer({
   }
   if (studio)
     return (
-      <Box>
-        <Card
-          name={name}
-          text={draft.text}
-          close={() => show(false)}
-          attach={(photo, phrase) => {
-            edit({ photo, text: draft.text.trim() ? draft.text : phrase });
-            show(false);
-          }}
-        />
-      </Box>
+      <Appear sheet>
+        <Box testID="postcard-editor">
+          <Card
+            name={name}
+            text={draft.text}
+            close={() => show(false)}
+            attach={(photo, phrase) => {
+              edit({ photo, text: draft.text.trim() ? draft.text : phrase });
+              show(false);
+            }}
+          />
+        </Box>
+      </Appear>
     );
   return (
     <Box>
@@ -438,92 +447,71 @@ function Entry({
   const date = item.created_at && new Date(item.created_at);
 
   return (
-    <Box>
-      <View style={common.row}>
-        <ProfileLink id={item.author} name={item.name}>
-          <Avatar photo={item.avatar} name={item.name} />
-          <View style={{ flex: 1 }}>
-            <Text style={common.label}>{item.name}</Text>
-            {date && (
-              <Text style={common.hint}>
-                {date.toLocaleString("ru-RU", {
-                  day: "numeric",
-                  month: "short",
-                  year:
-                    date.getFullYear() === new Date().getFullYear()
-                      ? undefined
-                      : "numeric",
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-              </Text>
-            )}
-          </View>
-        </ProfileLink>
-        {item.owned && (
-          <Btn
-            compact
-            soft
-            label=""
-            accessibilityLabel="Удалить запись"
-            icon="trash-outline"
-            run={() => setConfirm(true)}
-          />
-        )}
-      </View>
-      {confirm && (
-        <Modal
-          transparent
-          animationType="fade"
-          onRequestClose={() => setConfirm(false)}
-        >
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: "#040617bb",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 24,
-            }}
-          >
-            <View
-              accessibilityViewIsModal
-              style={[common.panel, { maxWidth: 380, width: "100%" }]}
-            >
-              <Text style={[common.label, { fontSize: 19 }]}>
-                Вы уверены, что хотите удалить запись?
-              </Text>
-              <Text style={common.hint}>
-                Лайки и комментарии тоже будут удалены.
-              </Text>
-              <View style={common.between}>
-                <Btn soft label="Отмена" run={() => setConfirm(false)} />
-                <Btn
-                  label="Удалить"
-                  run={async () => {
-                    await api(url, s, undefined, "DELETE");
-                    setConfirm(false);
-                    remove();
-                  }}
-                />
-              </View>
+    <View style={{ gap: 8 }}>
+      <Box>
+        <View style={common.row}>
+          <ProfileLink id={item.author} name={item.name}>
+            <Avatar photo={item.avatar} name={item.name} />
+            <View style={{ flex: 1 }}>
+              <Text style={common.label}>{item.name}</Text>
+              {date && (
+                <Text style={common.meta}>
+                  {date.toLocaleString("ru-RU", {
+                    day: "numeric",
+                    month: "short",
+                    year:
+                      date.getFullYear() === new Date().getFullYear()
+                        ? undefined
+                        : "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </Text>
+              )}
             </View>
-          </View>
-        </Modal>
-      )}
-      <Text
-        style={[
-          common.body,
-          !item.photo && { fontFamily: serif, fontSize: 21, lineHeight: 29 },
-        ]}
-      >
-        {item.text}
-      </Text>
-      {item.photo && <Photo src={item.photo} />}
-      <View style={common.row}>
+          </ProfileLink>
+          {item.owned && (
+            <Btn
+              compact
+              soft
+              label=""
+              accessibilityLabel="Удалить запись"
+              icon="trash-outline"
+              run={() => setConfirm(true)}
+            />
+          )}
+        </View>
+        {confirm && (
+          <Dialog close={() => setConfirm(false)}>
+            <Text style={common.section}>
+              Вы уверены, что хотите удалить запись?
+            </Text>
+            <Text style={common.hint}>
+              Лайки и комментарии тоже будут удалены.
+            </Text>
+            <View style={common.between}>
+              <Btn soft label="Отмена" run={() => setConfirm(false)} />
+              <Btn
+                soft
+                destructive
+                label="Удалить"
+                run={async () => {
+                  await api(url, s, undefined, "DELETE");
+                  setConfirm(false);
+                  remove();
+                }}
+              />
+            </View>
+          </Dialog>
+        )}
+        <Text style={common.body}> {item.text}</Text>
+        {item.photo && <Photo src={item.photo} />}
+      </Box>
+      <View style={[common.row, { paddingHorizontal: 6 }]}>
         <Btn
           compact
-          soft={!item.liked}
+          soft
+          liked={item.liked}
           icon={item.liked ? "heart" : "heart-outline"}
           accessibilityLabel={item.liked ? "Убрать лайк" : "Поставить лайк"}
           label={String(item.likes)}
@@ -546,24 +534,26 @@ function Entry({
           run={() => setDiscuss(true)}
         />
       </View>
-      {!discuss && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setDiscuss(true)}
-          style={{ gap: 7, paddingVertical: 6 }}
+      {!discuss && item.comments.length > 0 && (
+        <View
+          style={{
+            gap: 6,
+            paddingHorizontal: 12,
+            paddingVertical: 12,
+            minHeight: 44,
+          }}
         >
           {item.comments.slice(-3).map((c) => (
-            <Text key={c.id} style={common.body} numberOfLines={3}>
+            <Text
+              key={c.id}
+              style={[common.body, { fontSize: 15, lineHeight: 21 }]}
+              numberOfLines={3}
+            >
               <Text style={common.label}>{c.name} </Text>
               {c.text}
             </Text>
           ))}
-          <Text style={common.hint}>
-            {item.comments.length > 1
-              ? "Все комментарии · " + item.comments.length
-              : "Написать комментарий"}
-          </Text>
-        </Pressable>
+        </View>
       )}
       {discuss && (
         <Comments
@@ -574,20 +564,18 @@ function Entry({
           close={() => setDiscuss(false)}
         />
       )}
-    </Box>
+    </View>
   );
 }
 
 function EmptyFeed({ openFriends }: { openFriends: () => void }) {
-  const { common, ink } = useTheme();
+  const { common } = useTheme();
   return (
     <View style={{ alignItems: "center", paddingVertical: 8, gap: 12 }}>
       <View style={{ width: 200 }}>
         <Landscape />
       </View>
-      <Text style={{ fontFamily: serif, color: ink, fontSize: 23 }}>
-        Пока здесь тихо
-      </Text>
+      <Text style={common.section}>Пока здесь тихо</Text>
       <Text style={[common.hint, { textAlign: "center", maxWidth: 260 }]}>
         Добавьте друзей, чтобы видеть их записи и делиться своими.
       </Text>
@@ -655,7 +643,9 @@ export function Feed({
     setItems([]);
     setMore(false);
     void load();
-  }, [mine, props.s, props.community, props.author, filter]);
+    // A settings update replaces the session object without changing the user.
+    // Keep the loaded page and its scroll position when switching themes.
+  }, [mine, props.s.token, props.community, props.author, filter]);
   return (
     <Page
       title={title}
@@ -669,6 +659,7 @@ export function Feed({
         ) : (
           <Btn
             compact
+            composeAction={!compose}
             icon={compose ? "close" : "add"}
             label={
               compose
@@ -696,7 +687,7 @@ export function Feed({
       )}
       {!!openFriends && !compose && <Stories s={props.s} revision={revision} />}
       {props.author === undefined && compose && (
-        <Appear>
+        <Appear sheet>
           <Composer
             {...props}
             reload={async () => {

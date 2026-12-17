@@ -5,20 +5,20 @@ import {
   Info,
 } from "./ProfileParts";
 import { Visitor } from "./Visitor";
-import { TabInset } from "./Page";
+import { TabInset, TabRefresh } from "./Page";
 import { pickPhoto } from "./media";
 import { Groups } from "./Groups";
 
-import { Lora_700Bold } from "@expo-google-fonts/lora/700Bold";
+import { Lora_600SemiBold } from "@expo-google-fonts/lora/600SemiBold";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Appearance,
   AppState,
   Keyboard,
   StatusBar,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -32,10 +32,10 @@ import {
 } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useFonts } from "expo-font";
-import { Manrope_400Regular } from "@expo-google-fonts/manrope/400Regular";
-import { Manrope_600SemiBold } from "@expo-google-fonts/manrope/600SemiBold";
-import { Manrope_700Bold } from "@expo-google-fonts/manrope/700Bold";
-import { Manrope_800ExtraBold } from "@expo-google-fonts/manrope/800ExtraBold";
+import { Onest_400Regular } from "@expo-google-fonts/onest/400Regular";
+import { Onest_600SemiBold } from "@expo-google-fonts/onest/600SemiBold";
+import { Onest_700Bold } from "@expo-google-fonts/onest/700Bold";
+import { Onest_500Medium } from "@expo-google-fonts/onest/500Medium";
 import { Machine } from "./Moments";
 import { Feed, Friends, emptyDraft } from "./Social";
 import {
@@ -43,7 +43,6 @@ import {
   themes,
   ThemeContext,
   api,
-  Avatar,
   Brand,
   Session,
   Title,
@@ -53,11 +52,17 @@ import {
   Preferences,
   Glass,
   Slider,
+  Segmented,
   font,
 } from "./ui";
 
+import { MotionProvider, Press } from "./Motion";
+import { AmbientBackdrop } from "./AmbientBackdrop";
+import { NightArc } from "./NightArc";
+import * as SystemUI from "expo-system-ui";
+
 function Auth({ enter }: { enter: (session: Session) => void }) {
-  const { common, paper, ink, muted } = useTheme();
+  const { common, ink, muted } = useTheme();
   const { width, height } = useWindowDimensions();
   const wide = width >= 850;
   const phone = width < 540;
@@ -95,8 +100,8 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
         flexGrow: 1,
         alignItems: "center",
         justifyContent: "center",
-        padding: phone ? 20 : 32,
-        backgroundColor: paper,
+        paddingHorizontal: phone ? (width < 360 ? 20 : 28) : 32,
+        paddingVertical: 24,
       }}
     >
       <View
@@ -105,27 +110,38 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
           width: "100%",
           flexDirection: wide ? "row" : "column",
           alignItems: "center",
-          gap: wide ? 50 : 20,
+          gap: wide ? 50 : 26,
         }}
       >
         <View
           style={{ width: wide ? "51%" : "100%", gap: width < 360 ? 10 : 17 }}
         >
-          <Brand />
+          <View style={{ marginBottom: height > 650 ? 10 : 0 }}>
+            <Brand large />
+          </View>
 
           <Text
             style={{
-              fontFamily: font.heavy,
+              fontFamily: font.bold,
               color: ink,
               fontSize: wide ? 44 : 30,
               lineHeight: wide ? 51 : 36,
-              letterSpacing: -1,
+              letterSpacing: -0.55,
             }}
           >
             {challenge ? "Почти готово" : "Ближе к своим"}
           </Text>
-          {!challenge && (wide || height > 770) && (
-            <Text style={[common.body, { marginTop: -10, color: muted }]}>
+          {!challenge && (wide || height > 550) && (
+            <Text
+              style={[
+                common.body,
+                {
+                  marginTop: width < 360 ? -4 : -8,
+                  color: muted,
+                  maxWidth: wide ? 420 : 292,
+                },
+              ]}
+            >
               Делитесь историями и открытками в кругу друзей.
             </Text>
           )}
@@ -172,49 +188,12 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
             </>
           ) : (
             <>
-              <View
-                style={[
-                  common.row,
-                  {
-                    padding: 4,
-                    borderRadius: 28,
-                    gap: 3,
-                  },
-                ]}
-              >
-                <Glass />
-                <Slider index={signup ? 0 : 1} count={2} inset={4} />
-                {["Регистрация", "Войти"].map((item, i) => {
-                  const selected = signup === (i === 0);
-                  return (
-                    <Pressable
-                      key={item}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected }}
-                      disabled={sending}
-                      onPress={() => setSignup(i === 0)}
-                      style={{
-                        flex: 1,
-                        borderRadius: 24,
-
-                        paddingVertical: 12,
-                      }}
-                    >
-                      <Text
-                        style={[
-                          common.label,
-                          {
-                            textAlign: "center",
-                            color: selected ? ink : muted,
-                          },
-                        ]}
-                      >
-                        {item}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Segmented
+                items={["Регистрация", "Войти"]}
+                disabled={sending}
+                index={signup ? 0 : 1}
+                select={(i) => setSignup(i === 0)}
+              />
               <Field
                 label="Электронная почта"
                 placeholder="Email"
@@ -238,6 +217,7 @@ function Auth({ enter }: { enter: (session: Session) => void }) {
               <View style={{ marginTop: 6 }}>
                 <Btn
                   key={String(signup)}
+                  arrow
                   label={signup ? "Создать аккаунт" : "Войти"}
                   run={submit}
                 />
@@ -302,6 +282,7 @@ function Profile({
     <Feed
       s={s}
       mine
+      refreshHeader={reload}
       avatar={value?.avatar}
       name={displayName}
       draft={draft}
@@ -437,7 +418,7 @@ function Profile({
               exit();
             }}
           />
-          <Text style={[common.label, { fontSize: 21 }]}>Моя стена</Text>
+          <Text style={common.section}>Моя стена</Text>
         </>
       }
     />
@@ -448,7 +429,7 @@ const tabs = [
   { title: "Лента", icon: "home-outline", active: "home" },
   { title: "Друзья", icon: "people-outline", active: "people" },
 
-  { title: "Группы", icon: "planet-outline", active: "planet" },
+  { title: "Группы", icon: "share-social-outline", active: "share-social" },
   { title: "Профиль", icon: "person-circle-outline", active: "person-circle" },
 ] as const;
 type Tab = (typeof tabs)[number]["title"];
@@ -469,8 +450,17 @@ function Home({
     if (uid === s.id) setTab("Профиль");
     else visit(uid);
   }
-  const { common, paper, line, ink, muted } = useTheme();
-  const bottom = Math.max(6, useSafeAreaInsets().bottom);
+  const {
+    common,
+    surface,
+    line,
+    ink,
+    accent,
+    badge,
+    icon: inactive,
+    light,
+  } = useTheme();
+  const bottom = Math.max(14, useSafeAreaInsets().bottom);
   const [barHeight, setBarHeight] = useState(70);
   const wide = useWindowDimensions().width >= 790;
   const [pending, setPending] = useState(0);
@@ -503,6 +493,7 @@ function Home({
   }, [s, friendRevision]);
   const [invite, setInvite] = useState(false);
   const [tab, setTab] = useState<Tab>("Лента");
+  const [refreshVersion, refreshTab] = useState(0);
   const [profile, setProfile] = useState<Details>();
   const [error, setError] = useState("");
   const [draft, setDraft] = useState(emptyDraft);
@@ -513,7 +504,7 @@ function Home({
     } catch (e) {
       setError((e as Error).message);
     }
-  }, [s]);
+  }, [s.id, s.token]);
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
@@ -526,8 +517,8 @@ function Home({
       }
       style={
         wide
-          ? [common.row, { padding: 6, width: 550, gap: 0 }]
-          : [styles.bottom, { bottom }]
+          ? [common.row, common.floating, { padding: 6, width: 550, gap: 0 }]
+          : [common.floating, styles.bottom, { bottom }]
       }
     >
       <Glass radius={34} />
@@ -538,9 +529,9 @@ function Home({
       />
       {tabs.map(({ title, icon, active }) => {
         const selected = tab === title;
-        const color = selected ? ink : muted;
+        const color = selected ? accent : inactive;
         return (
-          <Pressable
+          <Press
             key={title}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
@@ -552,14 +543,13 @@ function Home({
             }
             onPress={() => {
               setInvite(false);
-              setTab(title);
+              if (selected) refreshTab((v) => v + 1);
+              else setTab(title);
             }}
-            style={({ pressed }) => [
+            style={[
               styles.tab,
-              { flex: 1 },
+              { flex: 1, borderRadius: 30 },
               wide && styles.desktopTab,
-
-              pressed && { opacity: 0.6 },
             ]}
           >
             <View>
@@ -580,7 +570,7 @@ function Home({
                     paddingHorizontal: 4,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: "#e52945",
+                    backgroundColor: badge,
                     borderRadius: 10,
                   }}
                 >
@@ -598,22 +588,29 @@ function Home({
               )}
             </View>
             <Text
-              style={{ fontFamily: font.bold, fontSize: wide ? 14 : 11, color }}
+              style={{
+                fontFamily: selected ? font.bold : font.medium,
+                fontSize: wide ? 14 : 11.5,
+                lineHeight: wide ? 18 : 15,
+                color: selected ? ink : inactive,
+                textAlign: "center",
+              }}
             >
               {title}
             </Text>
-          </Pressable>
+          </Press>
         );
       })}
     </View>
   );
   return (
     <>
+      {!light && tab === "Друзья" && <NightArc position="friends" />}
       {wide ? (
         <View
           style={[
             styles.top,
-            { backgroundColor: paper, borderBottomColor: line },
+            { backgroundColor: surface, borderBottomColor: line },
           ]}
         >
           <View style={[common.between, { width: "100%", maxWidth: 1040 }]}>
@@ -625,61 +622,56 @@ function Home({
         <View
           style={[
             common.between,
-            { paddingHorizontal: 18, paddingTop: 6, paddingBottom: 4 },
+            { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 },
           ]}
         >
           <Brand />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Открыть профиль"
-            onPress={() => setTab("Профиль")}
-          >
-            <Avatar photo={profile?.avatar} name={name} size={44} />
-          </Pressable>
         </View>
       )}
       <OpenProfile.Provider value={openProfile}>
-        <TabInset.Provider value={wide ? 0 : barHeight + bottom}>
-          {tab === "Лента" && (
-            <Feed
-              s={s}
-              draft={draft}
-              setDraft={setDraft}
-              name={name}
-              avatar={profile?.avatar}
-              openFriends={() => {
-                setInvite(true);
-                setTab("Друзья");
-              }}
-            />
-          )}
-          {tab === "Друзья" && (
-            <Friends
-              s={s}
-              initialInvite={invite}
-              friendRevision={friendRevision}
-              onCount={updateCount}
-              pending={pending}
-            />
-          )}
+        <TabRefresh.Provider value={refreshVersion}>
+          <TabInset.Provider value={wide ? 0 : barHeight + bottom}>
+            {tab === "Лента" && (
+              <Feed
+                s={s}
+                draft={draft}
+                setDraft={setDraft}
+                name={name}
+                avatar={profile?.avatar}
+                openFriends={() => {
+                  setInvite(true);
+                  setTab("Друзья");
+                }}
+              />
+            )}
+            {tab === "Друзья" && (
+              <Friends
+                s={s}
+                initialInvite={invite}
+                friendRevision={friendRevision}
+                onCount={updateCount}
+                pending={pending}
+              />
+            )}
 
-          {tab === "Группы" && (
-            <Groups s={s} name={name} avatar={profile?.avatar} />
-          )}
-          {tab === "Профиль" && (
-            <Profile
-              draft={draft}
-              setDraft={setDraft}
-              s={s}
-              exit={exit}
-              profile={profile}
-              settingsSaved={settingsSaved}
-              saved={setProfile}
-              reload={loadProfile}
-              error={error}
-            />
-          )}
-        </TabInset.Provider>
+            {tab === "Группы" && (
+              <Groups s={s} name={name} avatar={profile?.avatar} />
+            )}
+            {tab === "Профиль" && (
+              <Profile
+                draft={draft}
+                setDraft={setDraft}
+                s={s}
+                exit={exit}
+                profile={profile}
+                settingsSaved={settingsSaved}
+                saved={setProfile}
+                reload={loadProfile}
+                error={error}
+              />
+            )}
+          </TabInset.Provider>
+        </TabRefresh.Provider>
       </OpenProfile.Provider>
       {visitor !== undefined && (
         <Visitor
@@ -694,60 +686,126 @@ function Home({
   );
 }
 
+// Mobile browsers can shrink only the visual viewport when the keyboard opens.
+function useWebKeyboard() {
+  const [maxHeight, setHeight] = useState<number>();
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const viewport = window.visualViewport;
+    let frame: number;
+    function resize() {
+      if (viewport && viewport.scale !== 1) return;
+      const height = viewport?.height ?? window.innerHeight;
+      setHeight(height < window.innerHeight ? height : undefined);
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const field = document.activeElement;
+        if (!(
+          field instanceof HTMLInputElement ||
+          field instanceof HTMLTextAreaElement
+        ))
+          return;
+        const { top, bottom } = field.getBoundingClientRect();
+        if (top < 72 || bottom > height - 100)
+          field.scrollIntoView({ block: "center" });
+      });
+    }
+    window.addEventListener("resize", resize);
+    viewport?.addEventListener("resize", resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
+      viewport?.removeEventListener("resize", resize);
+    };
+  }, []);
+  return maxHeight;
+}
+
 export default function App() {
+  const maxHeight = useWebKeyboard();
   const [loaded, fontError] = useFonts({
-    Manrope_400Regular,
-    Manrope_600SemiBold,
-    Manrope_700Bold,
-    Manrope_800ExtraBold,
-    Lora_700Bold,
+    Onest_400Regular,
+    Onest_600SemiBold,
+    Onest_700Bold,
+    Onest_500Medium,
+    Lora_600SemiBold,
     ...Ionicons.font,
   });
   const [playing, setPlaying] = useState(false);
   const done = React.useCallback(() => setPlaying(false), []);
   const [session, setSession] = useState<Session>();
-  const theme = session?.settings.light_theme ? themes.light : themes.dark;
+  const light = session?.settings.light_theme ?? true;
+  const theme = light ? themes.light : themes.dark;
+  React.useLayoutEffect(() => {
+    const scheme = light ? "light" : "dark";
+    if (Platform.OS === "web") {
+      document.documentElement.style.colorScheme = scheme;
+      document.body.style.backgroundColor = theme.paper;
+      const meta =
+        document.querySelector<HTMLMetaElement>('meta[name="theme-color"]') ??
+        document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = theme.paper;
+      if (!meta.isConnected) document.head.appendChild(meta);
+    } else {
+      Appearance.setColorScheme(scheme);
+      void SystemUI.setBackgroundColorAsync(theme.paper).catch(() => {
+        /* Root view already uses the theme colour. */
+      });
+    }
+  }, [light, theme.paper]);
   const { accent, paper } = theme;
   if (!loaded && !fontError)
-    return <ActivityIndicator style={{ flex: 1 }} color={accent} />;
-  if (playing) return <Machine done={done} />;
+    return (
+      <ActivityIndicator
+        style={{ flex: 1, backgroundColor: paper }}
+        color={accent}
+      />
+    );
+
   return (
     <ThemeContext.Provider value={theme}>
-      <SafeAreaProvider>
-        <StatusBar barStyle={theme.light ? "dark-content" : "light-content"} />
-        <SafeAreaView
-          edges={session ? ["top", "left", "right"] : undefined}
-          style={{ flex: 1, backgroundColor: paper }}
-        >
-          <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={{ flex: 1, backgroundColor: paper }}
+      <MotionProvider>
+        <SafeAreaProvider style={{ backgroundColor: paper, maxHeight }}>
+          <AmbientBackdrop auth={!session} />
+          <StatusBar
+            barStyle={theme.light ? "dark-content" : "light-content"}
+          />
+          <SafeAreaView
+            edges={session ? ["top", "left", "right"] : undefined}
+            style={{ flex: 1 }}
           >
-            {session ? (
-              <View style={{ flex: 1 }}>
-                <Home
-                  s={session}
-                  settingsSaved={(settings) =>
-                    setSession((current) =>
-                      current?.token === session.token
-                        ? { ...current, settings }
-                        : current,
-                    )
-                  }
-                  exit={() => setSession(undefined)}
+            <KeyboardAvoidingView
+              behavior={Platform.OS === "ios" ? "padding" : undefined}
+              style={{ flex: 1 }}
+            >
+              {session ? (
+                <View style={{ flex: 1 }}>
+                  <Home
+                    s={session}
+                    settingsSaved={(settings) =>
+                      setSession((current) =>
+                        current?.token === session.token
+                          ? { ...current, settings }
+                          : current,
+                      )
+                    }
+                    exit={() => setSession(undefined)}
+                  />
+                </View>
+              ) : (
+                <Auth
+                  enter={(next) => {
+                    setSession(next);
+                    setPlaying(true);
+                  }}
                 />
-              </View>
-            ) : (
-              <Auth
-                enter={(next) => {
-                  setSession(next);
-                  setPlaying(true);
-                }}
-              />
-            )}
-          </KeyboardAvoidingView>
-        </SafeAreaView>
-      </SafeAreaProvider>
+              )}
+              {playing && <Machine done={done} />}
+            </KeyboardAvoidingView>
+          </SafeAreaView>
+        </SafeAreaProvider>
+      </MotionProvider>
     </ThemeContext.Provider>
   );
 }
@@ -755,8 +813,8 @@ export default function App() {
 const styles = StyleSheet.create({
   bottom: {
     position: "absolute",
-    left: 16,
-    right: 16,
+    left: 14,
+    right: 14,
     zIndex: 5,
     flexDirection: "row",
     padding: 6,
@@ -767,7 +825,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 3,
-    paddingVertical: 6,
+    paddingVertical: 7,
   },
   desktopTab: {
     flexDirection: "row",

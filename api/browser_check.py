@@ -5,37 +5,80 @@ from uuid import uuid4
 from pathlib import Path
 from PIL import Image
 import tempfile
+import os
 import re
 import httpx
 
 surname = "Соколова" + uuid4().hex[:5]
 errors = []
-out = Path("docs/lean-mvp/screens")
+scheme = os.getenv("NIVO_THEME", "light")
+if scheme not in ("light", "dark"):
+    raise ValueError("NIVO_THEME must be light or dark")
+light = scheme == "light"
+default_dir = Path("docs/lean-mvp/screens")
+out = Path(os.getenv("NIVO_SCREENS", default_dir if light else default_dir / "dark"))
+url = os.getenv("NIVO_URL", "http://127.0.0.1:8000")
 out.mkdir(parents=True, exist_ok=True)
 
 
 def click(p, label):
-    if label == "Обновить":
-        p.get_by_role("button", name=label, exact=True).click()
+    if label in ("Лента", "Друзья", "Группы", "Профиль"):
+        p.get_by_role("tab", name=label, exact=True).click()
     else:
         p.get_by_text(label, exact=True).first.click()
 
 
+def pull_up(p):
+    p.get_by_test_id("page-scroll").evaluate("el => el.scrollTop = el.scrollHeight")
+    p.wait_for_timeout(250)
+    session = p.context.new_cdp_session(p)
+    try:
+        for i in range(9):
+            session.send("Input.dispatchTouchEvent", {
+                "type": "touchMove" if i else "touchStart",
+                "touchPoints": [{"x": 145, "y": 400 - i * 18}],
+            })
+        session.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    finally:
+        session.detach()
+
+
 def shot(p, name):
-    p.wait_for_timeout(350)
-    p.screenshot(path=str(out / (name + ".png")), full_page=True)
+    if name != "time":
+        p.wait_for_timeout(500)
+    print("Screenshot", name, flush=True)
+    p.screenshot(path=str(out / (name + ".png")))
+
+
+def check_theme(p, expected):
+    p.wait_for_function(
+        "scheme => document.documentElement.style.colorScheme === scheme",
+        arg=expected,
+    )
 
 
 def register(browser, name):
     p = browser.new_page(
-        viewport=dict(width=390, height=844), is_mobile=True, has_touch=True
+        viewport=dict(width=390, height=844), is_mobile=True, has_touch=True,
+        color_scheme=scheme,
     )
-    p.set_default_timeout(15000)
+    p.set_default_timeout(25000)
     p.on("pageerror", lambda e: errors.append(str(e)))
-    p.goto("http://127.0.0.1:8000")
+    p.goto(url)
     p.get_by_placeholder("Email").wait_for()
+    # Check the app at this address before writing any test data.
+    assert p.get_by_text("Nivo", exact=True).is_visible()
+    assert p.get_by_role(
+        "tab", name="Регистрация", exact=True, selected=True
+    ).is_visible()
     if name == "Анна":
+        check_theme(p, "light")
         shot(p, "login")
+        opposite = "dark" if light else "light"
+        p.emulate_media(color_scheme=opposite)
+        check_theme(p, "light")
+        p.emulate_media(color_scheme=scheme)
+        check_theme(p, "light")
         assert p.get_by_text("Создать аккаунт").bounding_box()["y"] < 795
     email = str(uuid4()) + "@example.org"
     p.get_by_placeholder("Email").fill(email)
@@ -52,8 +95,11 @@ def register(browser, name):
     p.get_by_placeholder("6 цифр").fill(code)
     click(p, "Подтвердить")
     p.get_by_test_id("entry-rings").wait_for()
-    if name == "Анна":
-        shot(p, "time")
+    assert not p.get_by_test_id("entry-rings").inner_text()
+    p.get_by_test_id("entry-rings").wait_for(state="hidden")
+    check_theme(p, "light")
+    assert not p.get_by_role("button", name="Открыть профиль", exact=True).count()
+    assert not p.get_by_role("button", name="Обновить", exact=True).count()
     click(p, "Профиль")
     click(p, "Редактировать профиль")
     p.wait_for_function("document.querySelector('input')?.value==='Участник'")
@@ -64,7 +110,19 @@ def register(browser, name):
     p.get_by_placeholder("Музыка, книги, путешествия").fill("Кино")
     click(p, "Сохранить")
     p.get_by_text("Сохранено").wait_for()
+    click(p, "Свернуть профиль")
+    click(p, "Настройки")
+    switch = p.get_by_label("Светлая тема", exact=True)
+    for target in (not light, light):
+        if switch.is_checked() != target:
+            with p.expect_response(lambda r: r.url.endswith("/settings")):
+                switch.click()
+        check_theme(p, "light" if target else "dark")
+        assert switch.is_checked() == target
+        assert p.get_by_role("tab", name="Профиль", selected=True).is_visible()
+    click(p, "Свернуть настройки")
     if name == "Анна":
+        p.get_by_test_id("page-scroll").evaluate("el=>el.scrollTo(0,0)")
         shot(p, "profile")
     return p, email
 
@@ -75,6 +133,9 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(a, "Лента")
     assert a.get_by_role("tab", name="Карточка").count() == 0
     assert not a.get_by_placeholder("Что нового?").count()
+    assert a.get_by_text("Запись", exact=True).evaluate(
+        "el => getComputedStyle(el).color === 'rgb(255, 255, 255)'"
+    )
     click(a, "Запись")
     click(a, "Карточка")
     with a.expect_file_chooser() as picker:
@@ -86,9 +147,12 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(a, "Обложка")
     click(a, "Плёнка")
     click(a, "Рамка")
-    a.get_by_text("Фотокарточка", exact=True).first.evaluate(
-        "el=>el.scrollIntoView({block:'start'})"
-    )
+    assert a.get_by_role("radio", name="Кремовый", checked=True).is_visible()
+    # Graphite is an explicit choice in this test, never a theme override.
+    if not light:
+        a.get_by_role("radio", name="Графит").click()
+        assert a.get_by_role("radio", name="Графит", checked=True).is_visible()
+    a.get_by_test_id("postcard-editor").evaluate("el=>el.scrollIntoView({block:'start'})")
     shot(a, "card")
     with a.expect_download() as download:
         click(a, "Скачать PNG")
@@ -96,6 +160,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     download.value.save_as(path)
     with Image.open(path) as card:
         assert card.width > 400 and card.height > 400 and card.format == "PNG"
+        paper = (255, 248, 236) if light else (32, 29, 43)
+        assert card.getpixel((1, 1))[:3] == paper
 
     click(a, "Вставить в запись")
     a.get_by_text("Убрать", exact=True).wait_for()
@@ -131,7 +197,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_role("tab", name="Друзья").get_by_text("1", exact=True).wait_for()
     click(a, "Отклонить")
     a.get_by_text("Отклонить").wait_for(state="hidden")
-    click(b, "Обновить")
+    click(b, "Друзья")
     b.get_by_text("Заявка отправлена").wait_for(state="hidden")
     search = b.get_by_placeholder("Имя или фамилия")
     with b.expect_response(lambda r: "/people?q=" in r.url) as first:
@@ -146,11 +212,13 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(b, "Назад")
     click(a, "Профиль")
     click(a, "Настройки")
-    with a.expect_response(lambda r: r.url.endswith("/settings")):
-        a.get_by_label("Светлая тема", exact=True).click()
+    assert a.get_by_label("Светлая тема", exact=True).is_checked() == light
     with a.expect_response(lambda r: r.url.endswith("/settings")):
         a.get_by_label("Открытый профиль", exact=True).click()
     a.get_by_text("Профиль и стену видят", exact=False).wait_for()
+    a.get_by_label("Светлая тема", exact=True).evaluate(
+        "el=>el.scrollIntoView({block:'center'})"
+    )
     shot(a, "settings")
     link.click()
     b.get_by_text("Сегодня гуляли у моря").wait_for()
@@ -163,7 +231,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(a, "Друзья")
     search.fill("")
     b.get_by_text("Заявка отправлена").wait_for()
-    click(a, "Обновить")
+    click(a, "Друзья")
+    a.get_by_text("Принять", exact=True).wait_for()
     shot(a, "friends")
     a.get_by_role("button", name="Профиль · Илья Лесной").click()
     a.get_by_role("dialog").get_by_role("button", name="Принять", exact=True).click()
@@ -184,24 +253,33 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(b, "Лента")
     b.get_by_role("button", name="Поставить лайк").first.click()
     b.get_by_role("button", name="Убрать лайк").wait_for()
+    assert b.get_by_role("button", name="Убрать лайк", pressed=True).is_visible()
     assert not b.get_by_role("button", name="Удалить запись").count()
+    assert not b.get_by_text("Написать комментарий", exact=True).count()
+    assert not b.get_by_placeholder("Написать комментарий").count()
     b.get_by_role("button", name="Комментарии", exact=True).first.click()
-    b.wait_for_function("document.activeElement.placeholder==='Комментарий'")
-    b.get_by_placeholder("Комментарий").first.fill("В следующий раз я с вами!")
+    b.wait_for_function("document.activeElement.placeholder==='Написать комментарий'")
+    b.set_viewport_size(dict(width=390, height=451))
+    b.wait_for_function(
+        """() => document.activeElement.placeholder === "Написать комментарий" &&
+        document.activeElement.getBoundingClientRect().bottom <
+        document.querySelector('[aria-label="Лента"]').getBoundingClientRect().top"""
+    )
+    b.set_viewport_size(dict(width=390, height=844))
+    b.get_by_placeholder("Написать комментарий").first.fill("В следующий раз я с вами!")
     b.get_by_role("button", name="Отправить", exact=True).click()
     b.get_by_text("Комментарии · 1").wait_for()
-    b.get_by_placeholder("Комментарий").fill("И ещё одно сообщение")
+    b.get_by_placeholder("Написать комментарий").fill("И ещё одно сообщение")
     b.get_by_role("button", name="Отправить", exact=True).click()
     b.get_by_text("Комментарии · 2", exact=True).wait_for()
     b.get_by_role("button", name="Закрыть комментарии").click()
     click(a, "Лента")
-    a.get_by_text("Все комментарии · 2").click()
+    a.get_by_role("button", name="Комментарии", exact=True).first.click()
+    a.get_by_text("Комментарии · 2", exact=True).wait_for()
     a.get_by_text("В следующий раз я с вами!").wait_for()
     shot(a, "comments")
     a.get_by_role("button", name="Закрыть комментарии").click()
-    a.get_by_text("Сегодня гуляли у моря").evaluate(
-        "el=>el.scrollIntoView({block:'center'})"
-    )
+    a.get_by_test_id("page-scroll").evaluate("el=>el.scrollTo(0,0)")
     shot(a, "feed")
     a.get_by_role("button", name="Удалить запись").last.click()
     a.get_by_text("Вы уверены, что хотите удалить запись?").wait_for()
@@ -215,7 +293,8 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     picker.value.set_files("mobile/assets/coast.png")
     click(a, "Опубликовать историю")
     a.get_by_role("button", name="История · Анна " + surname).wait_for()
-    click(b, "Обновить")
+    with b.expect_response(lambda r: "/feed?" in r.url):
+        pull_up(b)
     b.get_by_role("button", name="История · Анна " + surname).click()
     b.get_by_label("Фото истории").wait_for()
     b.get_by_text("Анна " + surname, exact=True).first.wait_for()
@@ -269,16 +348,22 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     )
     click(a, "Свернуть профиль")
     click(a, "Выйти")
+    a.emulate_media(color_scheme="dark" if light else "light")
+    check_theme(a, "light")
     click(a, "Войти")
     a.get_by_placeholder("Email").fill(email)
     a.get_by_placeholder("Введите пароль").fill("example-123")
     a.get_by_role("button", name="Войти", exact=True).click()
+    a.get_by_test_id("entry-rings").wait_for()
+    check_theme(a, scheme)
+    shot(a, "time")
+    a.get_by_test_id("entry-rings").wait_for(state="hidden")
     a.get_by_text("Сегодня гуляли у моря").wait_for()
     click(a, "Запись")
     assert a.get_by_placeholder("Что нового?").input_value() == ""
     click(a, "Профиль")
     click(a, "Настройки")
-    assert a.get_by_label("Светлая тема", exact=True).is_checked()
+    assert a.get_by_label("Светлая тема", exact=True).is_checked() == light
     assert not a.get_by_label("Открытый профиль", exact=True).is_checked()
     browser.close()
     assert not errors, errors

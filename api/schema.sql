@@ -74,5 +74,6 @@ CREATE OR REPLACE VIEW names AS
  SELECT id,trim(name||' '||surname) AS name,avatar FROM accounts;
 
 ALTER TABLE accounts ADD COLUMN IF NOT EXISTS public_profile boolean NOT NULL DEFAULT false;
-ALTER TABLE accounts ADD COLUMN IF NOT EXISTS light_theme boolean NOT NULL DEFAULT false;
+ALTER TABLE accounts ADD COLUMN IF NOT EXISTS light_theme boolean NOT NULL DEFAULT true;
+ALTER TABLE accounts ALTER COLUMN light_theme SET DEFAULT true;
 CREATE INDEX IF NOT EXISTS personal_wall ON posts(author,id) WHERE community_id IS NULL;

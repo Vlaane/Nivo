@@ -6,56 +6,68 @@ import {
   Image,
   Text,
   Platform,
-  Pressable,
   StyleSheet,
-  AccessibilityInfo,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { pickPhoto } from "./media";
 import { share, snapshot } from "./share";
-import { useTheme, Btn, Field, Glass, Slider, font, serif } from "./ui";
+import { useTheme, Btn, Field, Segmented, font, serif } from "./ui";
+
+import { Press, native, useReducedMotion } from "./Motion";
+import { glow, postcardCream, radius, space, timing } from "./theme";
 
 export function Machine({ done }: { done: () => void }) {
-  const { accent, paper, ink } = useTheme();
+  const { light, paper, edge, accent, tint, lavender } = useTheme();
+  const reduce = useReducedMotion();
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    let alive = true;
-    const motion = Animated.timing(t, {
+    if (reduce) {
+      done();
+      return;
+    }
+    const effect = Animated.timing(t, {
       toValue: 1,
-      duration: 2100,
+      duration: timing.entry,
       easing: Easing.inOut(Easing.sin),
-      useNativeDriver: Platform.OS !== "web",
+      useNativeDriver: native,
     });
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((reduce) => {
-        if (alive && reduce) done();
-      })
-      .catch(() => {});
-    motion.start(({ finished }) => {
-      if (finished && alive) done();
+    effect.start(({ finished }) => {
+      if (finished) done();
     });
-    return () => {
-      alive = false;
-      motion.stop();
-    };
-  }, [done, t]);
+    return () => effect.stop();
+  }, [done, t, reduce]);
+  if (reduce) return null;
   return (
     <Animated.View
       testID="entry-rings"
-      style={{
-        opacity: t.interpolate({
-          inputRange: [0, 0.12, 0.87, 1],
-          outputRange: [0, 1, 1, 0],
-        }),
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        backgroundColor: paper,
-        overflow: "hidden",
-      }}
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          backgroundColor: paper,
+          zIndex: 10,
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+          opacity: t.interpolate({
+            inputRange: [0, 0.65, 1],
+            outputRange: [1, 1, 0],
+          }),
+        },
+      ]}
     >
-      {[0, 1, 2, 3, 4, 5].map((i) => {
-        const d = 174 + 84 * i;
+      <LinearGradient
+        colors={[
+          light ? glow.blue : tint,
+          paper,
+          light ? glow.peach : lavender,
+        ]}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {[5, 4, 3, 2, 1, 0].map((i) => {
+        const d = 112 + i * 81;
         return (
           <Animated.View
             key={i}
@@ -64,8 +76,9 @@ export function Machine({ done }: { done: () => void }) {
               width: d,
               height: d,
               borderRadius: d / 2,
-              borderWidth: 1,
-              borderColor: i % 2 ? "#a5eaff99" : "#baafff80",
+              borderWidth: 1.5,
+              borderColor: edge,
+              borderBottomColor: accent + "52",
               alignItems: "center",
               justifyContent: "center",
               transform: [
@@ -73,46 +86,56 @@ export function Machine({ done }: { done: () => void }) {
                   rotate: t.interpolate({
                     inputRange: [0, 1],
                     outputRange: [
-                      i * 26 + "deg",
-                      (i % 2 ? -1 : 1) * (120 + i * 24) + "deg",
+                      i * 62 + "deg",
+                      i * 62 + (i % 2 ? -95 : 125) + "deg",
                     ],
                   }),
                 },
                 {
                   scale: t.interpolate({
                     inputRange: [0, 1],
-                    outputRange: [0.65, 1.55],
+                    outputRange: [0.48 + i * 0.08, 1.65 + i * 0.1],
                   }),
                 },
               ],
             }}
           >
-            {Array.from({ length: i === 0 ? 60 : 12 }, (_, k) => (
-              <View
-                key={k}
-                style={{
-                  position: "absolute",
-                  width: 2,
-                  height: d,
-                  transform: [{ rotate: k * (i === 0 ? 6 : 30) + "deg" }],
-                }}
-              >
+            <LinearGradient
+              colors={[i % 2 ? lavender : tint, paper + "00", edge]}
+              style={[
+                StyleSheet.absoluteFill,
+                { borderRadius: d / 2, opacity: 0.55 },
+              ]}
+            />
+            {i === 0 &&
+              Array.from({ length: 12 }, (_, k) => (
                 <View
+                  key={k}
                   style={{
-                    height: k % 5 === 0 ? 12 : 5,
+                    position: "absolute",
+                    height: d - 12,
                     width: 2,
-                    backgroundColor: k % 5 === 0 ? ink : "#adcfff70",
+                    transform: [{ rotate: k * 30 + "deg" }],
                   }}
-                />
-              </View>
-            ))}
+                >
+                  <View
+                    style={{
+                      height: k % 3 ? 4 : 8,
+                      borderRadius: 2,
+                      backgroundColor: accent + "9C",
+                    }}
+                  />
+                </View>
+              ))}
             <View
               style={{
+                width: 10,
+                height: 10,
+                borderRadius: 5,
                 position: "absolute",
                 top: -5,
-                height: 10,
-                width: 10,
-                borderRadius: 6,
+                borderWidth: 2,
+                borderColor: edge,
                 backgroundColor: accent,
               }}
             />
@@ -124,7 +147,7 @@ export function Machine({ done }: { done: () => void }) {
 }
 
 const formats = ["Рамка", "Обложка", "Плёнка"];
-const papers = ["#fff8e9", "#c2e0fa", "#ffcebd", "#201d2b"];
+const papers = [postcardCream, "#c2e0fa", "#ffcebd", "#201d2b"];
 export function Card({
   name,
   text,
@@ -136,7 +159,7 @@ export function Card({
   close: () => void;
   attach: (photo: string, caption: string) => void;
 }) {
-  const { common, accent, ink, muted } = useTheme();
+  const { common, accent, line } = useTheme();
   const ref = useRef<View>(null);
   const [format, setFormat] = useState(0),
     [paperIndex, setPaper] = useState(0);
@@ -150,7 +173,7 @@ export function Card({
   const cover = format === 1,
     film = format === 2;
   const bg = papers[paperIndex],
-    fg = paperIndex === 3 ? "#fff8e9" : "#201d2b";
+    fg = paperIndex === 3 ? papers[0] : papers[3];
   const [loaded, setLoaded] = useState<string[]>([]);
   async function choose(index: number) {
     const data = await pickPhoto();
@@ -185,9 +208,11 @@ export function Card({
     );
   }
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: space.sm }}>
       <View style={common.between}>
-        <Text style={[common.label, { fontSize: 19 }]}>Фотокарточка</Text>
+        <Text style={[common.section, { fontSize: 20, lineHeight: 26 }]}>
+          Фотокарточка
+        </Text>
         <Btn
           label=""
           compact
@@ -197,149 +222,167 @@ export function Card({
           run={close}
         />
       </View>
-      <View style={{ flexDirection: "row", padding: 4 }}>
-        <Glass />
-        <Slider index={format} count={formats.length} inset={4} />
-        {formats.map((f, i) => (
-          <Pressable
-            accessibilityRole="tab"
-            accessibilityState={{ selected: format === i }}
-            onPress={() => setFormat(i)}
-            key={f}
-            style={{ flex: 1, paddingVertical: 13, alignItems: "center" }}
-          >
-            <Text
-              style={{
-                fontFamily: font.bold,
-                fontSize: 13,
-                color: i === format ? ink : muted,
-              }}
-            >
-              {f}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <Segmented items={formats} index={format} select={setFormat} />
       <View
-        ref={ref}
-        collapsable={false}
-        style={{
-          backgroundColor: bg,
-          width: "100%",
-          maxWidth: 420,
-          alignSelf: "center",
-          padding: cover ? 0 : 14,
-          gap: 12,
-          overflow: "hidden",
-        }}
+        style={[
+          common.lifted,
+          {
+            width: "100%",
+            maxWidth: 420,
+            alignSelf: "center",
+            borderRadius: radius.photo,
+          },
+        ]}
       >
-        {cover ? (
+        <View style={{ overflow: "hidden", borderRadius: radius.photo }}>
           <View
+            ref={ref}
+            collapsable={false}
             style={{
-              minHeight: 340,
-              justifyContent: "space-between",
-              padding: 20,
-              gap: 90,
+              backgroundColor: bg,
+              width: "100%",
+              maxWidth: 420,
+              alignSelf: "center",
+              padding: cover ? 0 : 14,
+              gap: 12,
+              overflow: "hidden",
             }}
           >
-            <View style={StyleSheet.absoluteFill}>{picture(0)}</View>
-            <LinearGradient
-              style={StyleSheet.absoluteFill}
-              colors={["#07081766", "transparent", "#06081ae6"]}
-            />
-            <Text
-              style={{
-                color: "white",
-                letterSpacing: 2,
-                fontFamily: font.bold,
-              }}
-            >
-              {date}
-            </Text>
-            <View style={{ gap: 8 }}>
-              <Text
+            {cover ? (
+              <View
                 style={{
-                  color: bg,
-                  fontFamily: font.heavy,
-                  fontSize: 32,
-                  letterSpacing: -1,
-                  textShadowColor: "#ffffff55",
-                  textShadowRadius: 2,
+                  minHeight: 340,
+                  justifyContent: "space-between",
+                  padding: 20,
+                  gap: 90,
                 }}
               >
-                {title}
-              </Text>
-              <Text style={{ color: "white", fontFamily: font.medium }}>
-                {[author, place].filter(Boolean).join("  /  ")}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <>
-            {film ? (
-              <View style={{ backgroundColor: "#151421", padding: 10, gap: 6 }}>
-                {[0, 1, 2].map((i) => (
-                  <View
-                    key={i}
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                    }}
-                  >
-                    <Text style={{ fontSize: 10, color: "#f3d9a9" }}>
-                      0{i + 1}
-                    </Text>
-                    <View style={{ flex: 1, height: 95 }}>{picture(i)}</View>
-                    <View style={{ gap: 8 }}>
-                      {[1, 2, 3, 4, 5].map((k) => (
-                        <View
-                          key={k}
-                          style={{
-                            width: 7,
-                            height: 8,
-                            backgroundColor: bg,
-                            borderRadius: 1,
-                          }}
-                        />
-                      ))}
-                    </View>
-                  </View>
-                ))}
-              </View>
-            ) : (
-              <View style={{ width: "100%", aspectRatio: 1.28 }}>
-                {picture(0)}
-              </View>
-            )}
-            <View style={{ gap: 7, paddingBottom: 6, paddingHorizontal: 3 }}>
-              <Text style={{ color: fg, fontSize: 23, fontFamily: serif }}>
-                {title}
-              </Text>
-              <View style={common.between}>
+                <View style={StyleSheet.absoluteFill}>{picture(0)}</View>
+                <LinearGradient
+                  style={StyleSheet.absoluteFill}
+                  colors={["#07081766", "transparent", "#06081ae6"]}
+                />
                 <Text
                   style={{
-                    flex: 1,
-                    color: fg,
-                    fontFamily: font.medium,
-                    fontSize: 12,
+                    color: "white",
+                    letterSpacing: 2,
+                    fontFamily: font.bold,
                   }}
-                >
-                  {[author, place].filter(Boolean).join("  ·  ")}
-                </Text>
-                <Text
-                  style={{ fontFamily: font.bold, fontSize: 12, color: fg }}
                 >
                   {date}
                 </Text>
+                <View style={{ gap: 8 }}>
+                  <Text
+                    style={{
+                      color: bg,
+                      fontFamily: serif,
+                      fontSize: 30,
+                      lineHeight: 38,
+                      letterSpacing: -0.35,
+                      textShadowColor: "#ffffff55",
+                      textShadowRadius: 2,
+                    }}
+                  >
+                    {title}
+                  </Text>
+                  <Text style={{ color: "white", fontFamily: font.medium }}>
+                    {[author, place].filter(Boolean).join("  /  ")}
+                  </Text>
+                </View>
               </View>
-            </View>
-          </>
-        )}
+            ) : (
+              <>
+                {film ? (
+                  <View
+                    style={{ backgroundColor: "#151421", padding: 10, gap: 6 }}
+                  >
+                    {[0, 1, 2].map((i) => (
+                      <View
+                        key={i}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 6,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10, color: "#f3d9a9" }}>
+                          0{i + 1}
+                        </Text>
+                        <View style={{ flex: 1, height: 95 }}>
+                          {picture(i)}
+                        </View>
+                        <View style={{ gap: 8 }}>
+                          {[1, 2, 3, 4, 5].map((k) => (
+                            <View
+                              key={k}
+                              style={{
+                                width: 7,
+                                height: 8,
+                                backgroundColor: bg,
+                                borderRadius: 1,
+                              }}
+                            />
+                          ))}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <View
+                    style={{
+                      width: "100%",
+                      aspectRatio: 1.28,
+                      borderRadius: radius.photo,
+                      overflow: "hidden",
+                    }}
+                  >
+                    {picture(0)}
+                  </View>
+                )}
+                <View
+                  style={{ gap: 7, paddingBottom: 6, paddingHorizontal: 3 }}
+                >
+                  <Text
+                    style={{
+                      color: fg,
+                      fontSize: 23,
+                      lineHeight: 29,
+                      fontFamily: serif,
+                    }}
+                  >
+                    {title}
+                  </Text>
+                  <View style={common.between}>
+                    <Text
+                      style={{
+                        flex: 1,
+                        color: fg,
+                        fontFamily: font.regular,
+                        fontSize: 12,
+                      }}
+                    >
+                      {[author, place].filter(Boolean).join("  ·  ")}
+                    </Text>
+                    <Text
+                      style={{
+                        fontFamily: font.regular,
+                        fontSize: 12,
+                        color: fg,
+                        maxWidth: "43%",
+                      }}
+                    >
+                      {date}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
       </View>
       <View style={{ ...common.row, justifyContent: "center" }}>
         {papers.map((color, i) => (
-          <Pressable
+          <Press
             key={color}
             accessibilityLabel={
               ["Кремовый", "Голубой", "Персиковый", "Графит"][i]
@@ -348,9 +391,9 @@ export function Card({
             accessibilityState={{ checked: paperIndex === i }}
             onPress={() => setPaper(i)}
             style={{
-              width: 42,
-              height: 42,
-              borderRadius: 21,
+              width: 44,
+              height: 44,
+              borderRadius: 22,
               padding: 4,
               borderWidth: 2,
               borderColor: i === paperIndex ? accent : "transparent",
@@ -362,16 +405,17 @@ export function Card({
                 backgroundColor: color,
                 borderRadius: 16,
                 borderWidth: 1,
-                borderColor: "#fff4",
+                borderColor: line,
               }}
             />
-          </Pressable>
+          </Press>
         ))}
       </View>
       <Btn
         label={photos.length ? "Заменить фото" : "Выбрать фото"}
         icon="image-outline"
         soft
+        lavender
         run={() => choose(0)}
       />
       {film && photos.length > 0 && (

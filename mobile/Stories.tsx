@@ -1,3 +1,5 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { Press, useReducedMotion } from "./Motion";
 import React, { useEffect, useState } from "react";
 import {
   Animated,
@@ -23,7 +25,8 @@ type Story = {
   owned: boolean;
 };
 export function Stories({ s, revision }: { s: Session; revision: number }) {
-  const { common, accent, paper, ink } = useTheme();
+  const { common, accent, paper, ink, primaryStart, primaryEnd, lavender } =
+    useTheme();
   const [rows, set] = useState<Story[]>([]),
     [error, fail] = useState(""),
     [edit, editing] = useState(false);
@@ -64,9 +67,13 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 12 }}
+        contentContainerStyle={{
+          gap: 12,
+          paddingHorizontal: 4,
+          paddingVertical: 2,
+        }}
       >
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel="Добавить историю"
           style={{ alignItems: "center", gap: 6 }}
@@ -84,16 +91,14 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
               alignItems: "center",
             }}
           >
-            <Text style={{ color: accent, fontSize: 32 }}>
-              {edit ? "×" : "+"}
-            </Text>
+            <Ionicons color={accent} size={28} name={edit ? "close" : "add"} />
           </View>
           <Text style={{ color: ink, fontSize: 12, fontFamily: font.medium }}>
             История
           </Text>
-        </Pressable>
+        </Press>
         {rows.map((x) => (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={"История · " + x.name}
             onPress={() => open(x.id)}
@@ -101,7 +106,7 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
             style={{ alignItems: "center", gap: 6, width: 66 }}
           >
             <LinearGradient
-              colors={["#66efff", "#9171ff", "#ed92c8"]}
+              colors={[primaryStart, primaryEnd, lavender]}
               style={{ padding: 3, borderRadius: 30 }}
             >
               <View
@@ -116,7 +121,7 @@ export function Stories({ s, revision }: { s: Session; revision: number }) {
             >
               {x.name.split(" ")[0]}
             </Text>
-          </Pressable>
+          </Press>
         ))}
       </ScrollView>
       {!!error && <Text style={common.error}>{error}</Text>}
@@ -175,7 +180,8 @@ function StoryViewer({
   onError: (message: string) => void;
   onDeleted: () => void;
 }) {
-  const { common, ink } = useTheme();
+  const { common } = useTheme();
+  const reduce = useReducedMotion();
   const [photo, setPhoto] = useState<string>();
   const [loaded, setLoaded] = useState(false);
   const progress = React.useRef(new Animated.Value(0)).current;
@@ -200,6 +206,10 @@ function StoryViewer({
   }, [url, s, onError]);
   useEffect(() => {
     if (!loaded) return;
+    if (reduce) {
+      const timer = setTimeout(() => close.current(), 6500);
+      return () => clearTimeout(timer);
+    }
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 6500,
@@ -210,9 +220,13 @@ function StoryViewer({
       if (finished) close.current();
     });
     return () => animation.stop();
-  }, [loaded, progress]);
+  }, [loaded, progress, reduce]);
   return (
-    <Modal visible animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible
+      animationType={reduce ? "none" : "fade"}
+      onRequestClose={onClose}
+    >
       <SafeAreaProvider style={{ backgroundColor: "#000" }}>
         <SafeAreaView style={{ flex: 1 }}>
           <View style={{ flex: 1 }}>
@@ -222,7 +236,7 @@ function StoryViewer({
               accessibilityLabel="Завершить просмотр"
               onPress={onClose}
             >
-              {!loaded && <ActivityIndicator color={ink} />}
+              {!loaded && <ActivityIndicator color="white" />}
               {photo && (
                 <Image
                   accessibilityLabel="Фото истории"
@@ -263,10 +277,12 @@ function StoryViewer({
                   style={{
                     height: 3,
                     backgroundColor: "white",
-                    width: progress.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ["0%", "100%"],
-                    }),
+                    width: reduce
+                      ? "100%"
+                      : progress.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: ["0%", "100%"],
+                        }),
                   }}
                 />
               </View>

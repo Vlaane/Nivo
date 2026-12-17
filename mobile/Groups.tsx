@@ -1,16 +1,21 @@
+import { Press } from "./Motion";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import React, { useEffect, useState } from "react";
 import { pickPhoto } from "./media";
-import {
-  Text,
-  View,
-  Pressable,
-  Modal,
-  ActivityIndicator,
-  ScrollView,
-} from "react-native";
+import { Text, View, ActivityIndicator, ScrollView } from "react-native";
 import { Page } from "./Page";
 import { Feed, emptyDraft } from "./Social";
-import { useTheme, Session, api, Btn, Box, Field, Avatar, font } from "./ui";
+import {
+  Dialog,
+  useTheme,
+  Session,
+  api,
+  Btn,
+  Box,
+  Field,
+  Avatar,
+  font,
+} from "./ui";
 
 type Group = {
   id: number;
@@ -115,7 +120,7 @@ function Subscribers({
   group: Group;
   close: () => void;
 }) {
-  const { common } = useTheme();
+  const { common, accent } = useTheme();
   const [rows, setRows] = useState<Subscriber[]>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -134,7 +139,7 @@ function Subscribers({
   return (
     <>
       <View style={common.between}>
-        <Text style={[common.label, { fontSize: 18 }]}>
+        <Text style={common.section}>
           Подписчики · {rows?.length ?? group.members}
         </Text>
         <Btn
@@ -149,7 +154,7 @@ function Subscribers({
       {error ? (
         <Text style={common.error}>{error}</Text>
       ) : !rows ? (
-        <ActivityIndicator />
+        <ActivityIndicator color={accent} />
       ) : (
         <ScrollView
           style={{ maxHeight: 360 }}
@@ -179,7 +184,7 @@ export function Groups({
   name: string;
   avatar?: string | null;
 }) {
-  const { common } = useTheme();
+  const { common, accent, muted } = useTheme();
   const [groups, setGroups] = useState<Group[]>();
   const [error, fail] = useState("");
   const [edit, editing] = useState(false);
@@ -241,9 +246,7 @@ export function Groups({
             <View style={common.row}>
               <Avatar photo={group.avatar} name={group.title} size={56} />
               <View style={{ flex: 1, gap: 3 }}>
-                <Text style={[common.label, { fontSize: 20 }]}>
-                  {group.title}
-                </Text>
+                <Text style={common.section}>{group.title}</Text>
                 {group.owned && (
                   <Text style={common.hint}>Вы администратор</Text>
                 )}
@@ -286,74 +289,54 @@ export function Groups({
         )}
         {!!error && <Text style={common.error}>{error}</Text>}
         {dialog && (
-          <Modal
-            transparent
-            animationType="fade"
-            onRequestClose={() => setDialog(undefined)}
-          >
-            <View
-              style={{
-                flex: 1,
-                backgroundColor: "#040617bb",
-                justifyContent: "center",
-                alignItems: "center",
-                padding: 22,
-              }}
-            >
-              <View
-                accessibilityViewIsModal
-                style={[
-                  common.panel,
-                  { width: "100%", maxWidth: 400, maxHeight: "90%" },
-                ]}
-              >
-                {dialog === "members" ? (
-                  <Subscribers
-                    group={group}
-                    s={s}
-                    close={() => setDialog(undefined)}
-                  />
-                ) : (
-                  group.owned && (
-                    <>
-                      <Text style={[common.label, { fontSize: 19 }]}>
-                        Удалить сообщество «{group.title}»?
-                      </Text>
-                      <Text style={common.hint}>
-                        Все записи, комментарии и лайки на стене исчезнут.
-                        Отменить удаление нельзя.
-                      </Text>
-                      <View style={common.between}>
-                        <Btn
-                          compact
-                          soft
-                          label="Отмена"
-                          run={() => setDialog(undefined)}
-                        />
-                        <Btn
-                          compact
-                          label="Удалить"
-                          run={async () => {
-                            await api(
-                              "/communities/" + group.id,
-                              s,
-                              undefined,
-                              "DELETE",
-                            );
-                            setGroups((old) =>
-                              old?.filter((g) => g.id !== group.id),
-                            );
-                            select();
-                            await load();
-                          }}
-                        />
-                      </View>
-                    </>
-                  )
-                )}
-              </View>
-            </View>
-          </Modal>
+          <Dialog close={() => setDialog(undefined)}>
+            {dialog === "members" ? (
+              <Subscribers
+                group={group}
+                s={s}
+                close={() => setDialog(undefined)}
+              />
+            ) : (
+              group.owned && (
+                <>
+                  <Text style={common.section}>
+                    Удалить сообщество «{group.title}»?
+                  </Text>
+                  <Text style={common.hint}>
+                    Все записи, комментарии и лайки на стене исчезнут. Отменить
+                    удаление нельзя.
+                  </Text>
+                  <View style={common.between}>
+                    <Btn
+                      compact
+                      soft
+                      label="Отмена"
+                      run={() => setDialog(undefined)}
+                    />
+                    <Btn
+                      compact
+                      soft
+                      destructive
+                      label="Удалить"
+                      run={async () => {
+                        await api(
+                          "/communities/" + group.id,
+                          s,
+                          undefined,
+                          "DELETE",
+                        );
+                        setGroups((old) =>
+                          old?.filter((g) => g.id !== group.id),
+                        );
+                        select();
+                        await load();
+                      }}
+                    />
+                  </View>
+                </>
+              )
+            )}
+          </Dialog>
         )}
       </>
     );
@@ -402,7 +385,7 @@ export function Groups({
         </>
       )}
       {!!error && <Text style={common.error}>{error}</Text>}
-      {!edit && !error && !groups && <ActivityIndicator />}
+      {!edit && !error && !groups && <ActivityIndicator color={accent} />}
       {!edit && matches?.length === 0 && (
         <Text style={common.hint}>
           {query ? "Сообщества не найдены." : "Создайте первое сообщество."}
@@ -411,29 +394,27 @@ export function Groups({
       {!edit && (
         <View style={{ gap: 8 }}>
           {matches?.map((g) => (
-            <Pressable
+            <Press
               key={g.id}
               accessibilityRole="button"
               accessibilityLabel={g.title}
               onPress={() => select(g.id)}
-              style={({ pressed }) => [
+              style={[
                 common.panel,
                 common.row,
                 {
                   padding: 11,
                   paddingHorizontal: 13,
                   borderRadius: 18,
-                  opacity: pressed ? 0.65 : 1,
                 },
               ]}
             >
               <Avatar name={g.title} photo={g.avatar} size={44} />
               <View style={{ flex: 1, gap: 3 }}>
                 <Text
-                  numberOfLines={1}
                   style={[
                     common.label,
-                    { fontFamily: font.heavy, fontSize: 16 },
+                    { fontFamily: font.bold, fontSize: 16 },
                   ]}
                 >
                   {g.title}
@@ -443,8 +424,8 @@ export function Groups({
                   {g.owned ? "  ·  Админ" : g.joined ? "  ·  Вы в группе" : ""}
                 </Text>
               </View>
-              <Text style={[common.hint, { fontSize: 24 }]}>›</Text>
-            </Pressable>
+              <Ionicons name="chevron-forward" color={muted} size={19} />
+            </Press>
           ))}
         </View>
       )}

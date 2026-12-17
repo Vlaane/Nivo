@@ -1,3 +1,5 @@
+import { AmbientBackdrop } from "./AmbientBackdrop";
+import { useReducedMotion } from "./Motion";
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -109,9 +111,15 @@ export function Visitor({
   ) : (
     <ActivityIndicator color={accent} />
   );
+  const reduce = useReducedMotion();
   return (
-    <Modal animationType="slide" visible onRequestClose={close}>
+    <Modal
+      animationType={reduce ? "none" : "fade"}
+      visible
+      onRequestClose={close}
+    >
       <SafeAreaProvider style={{ backgroundColor: paper }}>
+        <AmbientBackdrop />
         <SafeAreaView style={{ flex: 1 }}>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
@@ -126,7 +134,7 @@ export function Visitor({
                 header={
                   <>
                     {header}
-                    <Text style={[common.label, { fontSize: 21 }]}>Стена</Text>
+                    <Text style={common.section}>Стена</Text>
                   </>
                 }
                 refreshHeader={load}

@@ -10,16 +10,26 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import {
   ActivityIndicator,
   Animated,
-  AccessibilityInfo,
   Image,
+  Modal,
+  ScrollView,
   StyleSheet,
   Platform,
   Text,
-  Pressable,
   TextInput,
   TextInputProps,
   View,
 } from "react-native";
+import { font, radius, size, space, timing, useTheme } from "./theme";
+import {
+  Appear,
+  Press,
+  Reaction,
+  useReducedMotion,
+  soften,
+  native,
+} from "./Motion";
+
 export type Preferences = { light_theme: boolean; public_profile: boolean };
 export type Session = { id: number; token: string; settings: Preferences };
 const base =
@@ -52,80 +62,23 @@ export async function api(
   return data;
 }
 
-export const serif = "Lora_700Bold";
-export const font = {
-  regular: "Manrope_400Regular",
-  medium: "Manrope_600SemiBold",
-  bold: "Manrope_700Bold",
-  heavy: "Manrope_800ExtraBold",
-};
-function makeTheme(light: boolean) {
-  const ink = light ? "#151c36" : "#f6f7ff",
-    accent = light ? "#315dc7" : "#a9ccff",
-    muted = light ? "#4c5975" : "#afb6d0",
-    paper = light ? "#f1f5fd" : "#0b0e1a",
-    line = light ? "#263d7025" : "#ffffff21",
-    tint = light ? "#e1e9fa" : "#293254";
-  const common = StyleSheet.create({
-    row: { flexDirection: "row", alignItems: "center", gap: 10 },
-    between: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      gap: 8,
-    },
-    panel: {
-      backgroundColor: light ? "#ffffff" : "#171c30",
-      borderWidth: 1,
-      borderColor: line,
-      padding: 18,
-      borderRadius: 20,
-      gap: 14,
-    },
-    label: { fontFamily: font.bold, color: ink, fontSize: 15 },
-    body: {
-      fontFamily: font.regular,
-      color: ink,
-      fontSize: 16,
-      lineHeight: 24,
-    },
-    hint: {
-      fontFamily: font.medium,
-      color: muted,
-      fontSize: 14,
-      lineHeight: 21,
-    },
-    link: { fontFamily: font.bold, color: accent, fontSize: 15 },
-    error: {
-      fontFamily: font.medium,
-      color: light ? "#a11b32" : "#ffadb6",
-      fontSize: 14,
-      lineHeight: 20,
-    },
-  });
-
-  return { light, ink, accent, muted, paper, line, tint, common };
-}
-export const themes = { dark: makeTheme(false), light: makeTheme(true) };
-export const ThemeContext = React.createContext(themes.dark);
-export function useTheme() {
-  return React.useContext(ThemeContext);
-}
+export { useTheme, ThemeContext, themes, font, serif } from "./theme";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
-export function Brand() {
+export function Brand({ large = false }: { large?: boolean } = {}) {
   const { common, ink } = useTheme();
   return (
     <View style={[common.row, { gap: 7 }]}>
       <Image
         source={require("./assets/mark.png")}
-        style={{ width: 36, height: 36 }}
+        style={{ width: large ? 48 : 36, height: large ? 48 : 36 }}
       />
       <Text
         style={{
           fontFamily: font.heavy,
-          fontSize: 28,
-          letterSpacing: -1.3,
+          fontSize: large ? 31 : 27,
+          lineHeight: large ? 38 : 32,
+          letterSpacing: -0.7,
           color: ink,
         }}
       >
@@ -162,6 +115,7 @@ export function Avatar({
   photo?: string | null;
   size?: number;
 }) {
+  const theme = useTheme();
   if (photo)
     return (
       <Image
@@ -176,102 +130,120 @@ export function Avatar({
     .map((word) => Array.from(word)[0])
     .join("")
     .toUpperCase();
-  const colors = [
-    ["#313161", "#d9d4ff"],
-    ["#ffd7d9", "#9E4821"],
-    ["#d6e5ca", "#196963"],
-    ["#ecddf4", "#733ABC"],
-  ];
-  const [backgroundColor, color] =
-    colors[(name.charCodeAt(0) || 0) % colors.length];
+  const { common, tint, lavender, ink, material, edge } = theme;
   return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+    <LinearGradient
+      colors={[
+        material.avatarTop,
+        (name.charCodeAt(0) || 0) % 2 ? tint : lavender,
+      ]}
+      start={{ x: 0.35, y: 0 }}
+      end={{ x: 0.6, y: 0.85 }}
+      style={[
+        common.center,
+        common.lifted,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: 1,
+          borderColor: edge,
+        },
+      ]}
     >
       <Text
         numberOfLines={1}
-        style={{ fontFamily: font.heavy, color, fontSize: size * 0.38 }}
+        maxFontSizeMultiplier={1.2}
+        style={{ fontFamily: font.bold, color: ink, fontSize: size * 0.37 }}
       >
         {letters || "?"}
       </Text>
-    </View>
+    </LinearGradient>
   );
 }
-
 export function Title({ children }: { children: React.ReactNode }) {
-  const { ink } = useTheme();
   return (
-    <Text
-      style={{
-        fontFamily: font.heavy,
-        fontSize: 33,
-        color: ink,
-        letterSpacing: -1,
-      }}
-    >
+    <Text accessibilityRole="header" style={useTheme().common.heading}>
       {children}
     </Text>
   );
 }
 
-export function Glass({ radius = 28 }: { radius?: number }) {
-  const { light } = useTheme();
-  const style = [
-    StyleSheet.absoluteFill,
-    { borderRadius: radius, overflow: "hidden" as const },
-  ];
+// The tab bar is the only persistent live blur. Solid fallback keeps the feed legible.
+export function Glass({ radius: round = radius.sheet }: { radius?: number }) {
+  const { light, edge, material, solid, inset, glassEdge } = useTheme();
+  const glass =
+    Platform.OS === "ios" &&
+    isGlassEffectAPIAvailable() &&
+    isLiquidGlassAvailable();
+  const blur =
+    Platform.OS === "ios" ||
+    (Platform.OS === "web" &&
+      typeof CSS !== "undefined" &&
+      CSS.supports("backdrop-filter", "blur(1px)"));
   return (
-    <View style={style} pointerEvents="none">
-      <BlurView
-        experimentalBlurMethod="dimezisBlurView"
-        intensity={Platform.OS === "web" ? 60 : 36}
-        tint={
-          light ? "systemUltraThinMaterialLight" : "systemUltraThinMaterialDark"
-        }
-        style={StyleSheet.absoluteFill}
-      />
-      {Platform.OS === "ios" &&
-        isGlassEffectAPIAvailable() &&
-        isLiquidGlassAvailable() && (
-          <GlassView
-            style={StyleSheet.absoluteFill}
-            glassEffectStyle="clear"
-            colorScheme={light ? "light" : "dark"}
-          />
-        )}
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        {
+          borderRadius: round,
+          overflow: "hidden",
+          backgroundColor: blur ? inset : solid,
+        },
+      ]}
+    >
+      {glass ? (
+        <GlassView
+          style={StyleSheet.absoluteFill}
+          glassEffectStyle="clear"
+          colorScheme={light ? "light" : "dark"}
+        />
+      ) : blur ? (
+        <BlurView
+          intensity={size.blur}
+          tint={light ? "light" : "dark"}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       <LinearGradient
+        colors={material.tabBar}
         style={[
           StyleSheet.absoluteFill,
           {
-            borderRadius: radius,
             borderWidth: 1,
-            borderColor: "#ffffff2a",
-            borderTopColor: "#ffffff59",
-            ...(Platform.OS === "web"
-              ? {
-                  boxShadow:
-                    "inset 1.8px 3px 0 -2px #ffffff45, inset -2px -2px 0 -2px #ffffff3d, inset -3px -8px 1px -6px #ffffff2e, inset 0 3px 4px -2px #0005",
-                }
-              : {}),
+            borderRadius: round,
+            borderColor: glassEdge,
+            borderTopColor: edge,
           },
         ]}
-        colors={["#e6f4ff20", "#12172b25", "#b2cbff12"]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
       />
     </View>
   );
 }
-export function Box({ children }: { children: React.ReactNode }) {
-  const { common } = useTheme();
-  return <View style={common.panel}>{children}</View>;
+export function Box({
+  children,
+  testID,
+}: {
+  children: React.ReactNode;
+  testID?: string;
+}) {
+  const { common, material, light } = useTheme();
+  return (
+    <View style={common.panel} testID={testID}>
+      {!light && (
+        <LinearGradient
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { borderRadius: radius.card }]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0.68, y: 1 }}
+          colors={material.reflections}
+          locations={[0, 0.42, 1]}
+        />
+      )}
+      {children}
+    </View>
+  );
 }
 
 export function Field({
@@ -283,39 +255,56 @@ export function Field({
   onBlur,
   ...props
 }: TextInputProps & { label?: string; icon?: IconName }) {
-  const { common, accent, line, ink, muted, light } = useTheme();
+  const {
+    common,
+    accent,
+    focusRing,
+    glassEdge,
+    ink,
+    muted,
+    light,
+    inset,
+    strong,
+    edge,
+    placeholder,
+  } = useTheme();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
   return (
-    <View style={{ gap: 8 }}>
-      {label && <Text style={common.label}>{label}</Text>}
+    <View style={{ gap: 6 }}>
+      {label && (
+        <Text style={[common.label, { fontFamily: font.medium, fontSize: 14 }]}>
+          {label}
+        </Text>
+      )}
       <View
         style={[
           common.row,
           {
             paddingHorizontal: 14,
-            minHeight: 52,
-            borderRadius: 14,
+            minHeight: size.control,
+            borderRadius: radius.input,
             borderWidth: 1,
-            backgroundColor: light
-              ? focused
-                ? "#eef3ff"
-                : "#f7f9ff"
-              : focused
-                ? "#242d47"
-                : "#101525",
-            borderColor: focused ? accent : line,
+            paddingRight: secureTextEntry ? 4 : 14,
+            backgroundColor: focused ? strong : inset,
+            borderColor: focused ? focusRing : glassEdge,
+            borderTopColor: focused ? focusRing : edge,
           },
         ]}
       >
         {icon && (
-          <Ionicons name={icon} color={focused ? accent : muted} size={20} />
+          <Ionicons
+            aria-hidden
+            name={icon}
+            color={focused ? accent : muted}
+            size={20}
+          />
         )}
         <TextInput
           accessibilityLabel={label ?? props.placeholder}
           autoCapitalize="none"
           keyboardAppearance={light ? "light" : "dark"}
-          placeholderTextColor={light ? "#586682" : "#939bb8"}
+          placeholderTextColor={placeholder}
           selectionColor={accent}
           secureTextEntry={secureTextEntry && !revealed}
           onFocus={(event) => {
@@ -329,33 +318,44 @@ export function Field({
           style={[
             {
               flex: 1,
-              fontFamily: font.medium,
+              fontFamily: font.regular,
               minWidth: 0,
-              minHeight: 50,
+              minHeight: size.control - 2,
               color: ink,
               fontSize: 16,
               paddingVertical: 12,
               paddingHorizontal: 0,
               textAlignVertical: props.multiline ? "top" : "center",
             },
-            Platform.OS === "web" && { outlineWidth: 0 },
+            Platform.OS === "web" && {
+              outlineWidth: 0,
+              outlineColor: "transparent",
+              outlineStyle: "solid",
+            },
             style,
           ]}
           {...props}
         />
         {secureTextEntry && (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={revealed ? "Скрыть пароль" : "Показать пароль"}
             onPress={() => setRevealed(!revealed)}
-            hitSlop={10}
+            style={[
+              common.center,
+              {
+                width: size.target,
+                height: size.target,
+                borderRadius: radius.pill,
+              },
+            ]}
           >
             <Ionicons
               name={revealed ? "eye-off-outline" : "eye-outline"}
               size={21}
               color={muted}
             />
-          </Pressable>
+          </Press>
         )}
       </View>
     </View>
@@ -370,6 +370,11 @@ export function Btn({
   compact = false,
   disabled = false,
   accessibilityLabel,
+  composeAction = false,
+  lavender = false,
+  destructive = false,
+  liked,
+  arrow = false,
 }: {
   label: string;
   run: () => unknown;
@@ -378,11 +383,35 @@ export function Btn({
   icon?: IconName;
   disabled?: boolean;
   accessibilityLabel?: string;
+  composeAction?: boolean;
+  lavender?: boolean;
+  destructive?: boolean;
+  liked?: boolean;
+  arrow?: boolean;
 }) {
-  const { common, accent, paper, ink, tint, light } = useTheme();
+  const t = useTheme();
+  const { common } = t;
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState("");
-  const color = soft ? ink : light ? "#ffffff" : paper;
+  const color = destructive
+    ? t.danger
+    : liked
+      ? t.reaction
+      : soft
+        ? t.ink
+        : composeAction
+          ? t.onCompose
+          : t.onAccent;
+  const { material } = t;
+  const colors = !soft
+    ? composeAction
+      ? material.compose
+      : material.primary
+    : liked
+      ? material.reaction
+      : lavender
+        ? material.raised
+        : material.secondary;
   async function press() {
     setBusy(true);
     fail("");
@@ -396,32 +425,76 @@ export function Btn({
   }
   return (
     <View style={{ flexShrink: 1 }}>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}
-        accessibilityState={{ busy, disabled: busy || disabled }}
+        aria-pressed={liked}
+        accessibilityState={{
+          busy,
+          disabled: busy || disabled,
+          selected: liked,
+        }}
         disabled={busy || disabled}
         onPress={press}
-        style={({ pressed }) => [
-          common.row,
-          {
-            minHeight: compact ? 44 : 52,
-            paddingHorizontal: compact ? 12 : 16,
-            paddingVertical: 9,
-            justifyContent: "center",
-            gap: 7,
-            borderRadius: 32,
-            opacity: disabled ? 0.5 : pressed ? 0.75 : 1,
-            backgroundColor: soft ? tint : accent,
-          },
+        style={[
+          soft ? common.lifted : common.action,
+          { borderRadius: radius.pill },
         ]}
       >
-        {busy ? (
-          <ActivityIndicator color={color} />
-        ) : (
-          <>
+        <LinearGradient
+          colors={colors}
+          start={{ x: 0, y: 0 }}
+          end={{ x: soft ? (t.light ? 0.08 : 0.36) : 1, y: soft ? 1 : 0.45 }}
+          style={[
+            common.row,
+            {
+              borderRadius: radius.pill,
+              minWidth: size.target,
+              minHeight: compact ? size.target : size.control,
+              paddingHorizontal: arrow
+                ? 40
+                : !label
+                  ? 0
+                  : compact
+                    ? space.md
+                    : space.lg,
+              paddingVertical: 8,
+              gap: 6,
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: soft ? t.glassEdge : material.primaryEdge,
+              borderTopColor: soft || t.light ? t.edge : t.focusRing,
+              backgroundColor: soft ? t.inset : t.primaryStart,
+            },
+          ]}
+        >
+          {(!soft || !t.light) && (
+            <LinearGradient
+              pointerEvents="none"
+              style={[StyleSheet.absoluteFill, { borderRadius: radius.pill }]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: t.light ? 0 : soft ? 0.13 : 0.26, y: 1 }}
+              colors={soft ? material.reflection : material.highlight}
+              locations={t.light ? [0, 0.42] : [0, 0.34, 0.67, 1]}
+            />
+          )}
+          {busy && (
+            <ActivityIndicator style={StyleSheet.absoluteFill} color={color} />
+          )}
+          <View
+            style={[
+              common.row,
+              {
+                justifyContent: "center",
+                flexShrink: 1,
+                opacity: busy ? 0 : 1,
+              },
+            ]}
+          >
             {icon && (
-              <Ionicons name={icon} size={compact ? 19 : 21} color={color} />
+              <Reaction active={!!liked}>
+                <Ionicons name={icon} size={compact ? 19 : 21} color={color} />
+              </Reaction>
             )}
             {!!label && (
               <Text
@@ -429,16 +502,25 @@ export function Btn({
                   textAlign: "center",
                   color,
                   flexShrink: 1,
-                  fontFamily: font.heavy,
-                  fontSize: compact ? 14 : 16,
+                  fontFamily: font.bold,
+                  fontSize: compact ? 14 : 15,
+                  lineHeight: 20,
                 }}
               >
                 {label}
               </Text>
             )}
-          </>
-        )}
-      </Pressable>
+          </View>
+          {arrow && !busy && (
+            <Ionicons
+              style={{ position: "absolute", right: 16 }}
+              name="arrow-forward"
+              size={20}
+              color={color}
+            />
+          )}
+        </LinearGradient>
+      </Press>
       {!!error && (
         <Text
           accessibilityRole="alert"
@@ -460,31 +542,24 @@ export function Slider({
   count: number;
   inset?: number;
 }) {
-  const { light } = useTheme();
+  const { common, material, edge, light } = useTheme();
   const [width, measure] = useState(0);
   const progress = React.useRef(new Animated.Value(index)).current;
+  const reduce = useReducedMotion();
   React.useEffect(() => {
-    let alive = true;
-    const motion = Animated.spring(progress, {
+    if (reduce) {
+      progress.setValue(index);
+      return;
+    }
+    const anim = Animated.timing(progress, {
       toValue: index,
-      mass: 1,
-      damping: 21,
-      stiffness: 220,
-      useNativeDriver: Platform.OS !== "web",
+      duration: timing.slide,
+      easing: soften,
+      useNativeDriver: native,
     });
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((reduce) => {
-        if (alive) {
-          if (reduce) progress.setValue(index);
-          else motion.start();
-        }
-      })
-      .catch(() => progress.setValue(index));
-    return () => {
-      alive = false;
-      motion.stop();
-    };
-  }, [index, progress]);
+    anim.start();
+    return () => anim.stop();
+  }, [index, progress, reduce]);
   return (
     <View
       style={[StyleSheet.absoluteFill, { margin: inset }]}
@@ -493,24 +568,142 @@ export function Slider({
     >
       {width > 0 && (
         <Animated.View
-          style={{
-            width,
-            height: "100%",
-            borderRadius: 32,
-            backgroundColor: light ? "#587ee529" : "#c6ddff23",
-            borderWidth: 1,
-            borderColor: "#ffffff26",
-            borderTopColor: "#ffffff6b",
-            transform: [{ translateX: Animated.multiply(progress, width) }],
-            ...(Platform.OS === "web"
-              ? {
-                  boxShadow:
-                    "inset 2px 1px 0 -1px #ffffff45, inset -1.5px -1px 0 -1px #ffffff3d, inset -2px -6px 1px -5px #ffffff2e, 0 3px 6px #00000029",
-                }
-              : {}),
-          }}
-        />
+          style={[
+            common.active,
+            {
+              height: "100%",
+              width,
+              borderRadius: radius.pill,
+              transform: [{ translateX: Animated.multiply(progress, width) }],
+            },
+          ]}
+        >
+          <LinearGradient
+            colors={material.selected}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0.8 }}
+            style={{
+              flex: 1,
+              borderRadius: radius.pill,
+              borderWidth: 1,
+              borderColor: material.activeEdge,
+              borderTopColor: edge,
+            }}
+          >
+            {!light && (
+              <LinearGradient
+                colors={material.highlight}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 0.24, y: 1 }}
+                locations={[0, 0.32, 0.68, 1]}
+                style={[
+                  StyleSheet.absoluteFill,
+                  { borderRadius: radius.pill, opacity: 0.57 },
+                ]}
+              />
+            )}
+          </LinearGradient>
+        </Animated.View>
       )}
     </View>
+  );
+}
+export function Segmented({
+  items,
+  index,
+  select,
+  disabled = false,
+}: {
+  items: string[];
+  index: number;
+  select: (i: number) => void;
+  disabled?: boolean;
+}) {
+  const { ink, common, muted, inset, line, edge } = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        padding: 3,
+        borderRadius: radius.pill,
+        backgroundColor: inset,
+        borderWidth: 1,
+        borderColor: line,
+        borderTopColor: edge,
+      }}
+    >
+      <Slider index={index} count={items.length} inset={3} />
+      {items.map((item, i) => (
+        <Press
+          key={item}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: index === i }}
+          disabled={disabled}
+          onPress={() => select(i)}
+          style={[
+            common.grow,
+            common.center,
+            {
+              minHeight: size.target,
+              borderRadius: radius.pill,
+              paddingVertical: 6,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              common.label,
+              {
+                textAlign: "center",
+                fontSize: items.length > 2 ? 14 : 15,
+                fontFamily: index === i ? font.bold : font.medium,
+                color: index === i ? ink : muted,
+              },
+            ]}
+          >
+            {item}
+          </Text>
+        </Press>
+      ))}
+    </View>
+  );
+}
+
+export function Dialog({
+  children,
+  close,
+}: {
+  children: React.ReactNode;
+  close: () => void;
+}) {
+  const { common, scrim } = useTheme();
+  const reduce = useReducedMotion();
+  return (
+    <Modal
+      transparent
+      animationType={reduce ? "none" : "fade"}
+      onRequestClose={close}
+    >
+      <View
+        style={[
+          common.center,
+          { flex: 1, padding: 20, backgroundColor: scrim },
+        ]}
+      >
+        <View
+          accessibilityViewIsModal
+          style={{ width: "100%", maxWidth: 400, maxHeight: "90%" }}
+        >
+          <Appear sheet>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={common.sheet}
+            >
+              {children}
+            </ScrollView>
+          </Appear>
+        </View>
+      </View>
+    </Modal>
   );
 }
