@@ -139,8 +139,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     click(a, "Запись")
     assert not a.get_by_text("Nivo", exact=True).count()
     click(a, "Конструктор постов")
-    a.get_by_role("radio", name="Кипарисы").click()
-    a.get_by_role("button", name="Вставить в запись").wait_for()
+    assert not a.get_by_text("Обложка", exact=True).count()
     with a.expect_file_chooser() as picker:
         click(a, "Выбрать фото")
     picker.value.set_files("mobile/assets/coast.png")
@@ -161,12 +160,6 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     ), sticker
     click(a, "Стиль")
     click(a, "Арка")
-    a.get_by_role("radio", name="Кипарисы", checked=True).wait_for()
-    a.get_by_test_id("postcard-editor").evaluate(
-        "el=>el.scrollIntoView({block:'start'})"
-    )
-    shot(a, "cover")
-    a.get_by_role("radio", name="Нет", exact=True).click()
     assert not a.get_by_text("Плёнка").count()
     assert a.get_by_role("radio", name="Кремовый", checked=True).is_visible()
     # Graphite is an explicit choice in this test, never a theme override.
