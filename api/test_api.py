@@ -515,3 +515,38 @@ def test_temporary_gmail(monkeypatch):
         delivery.temporary_gmail("user@example.org", "001234")
     monkeypatch.setenv("NIVO_GMAIL_UNTIL", "400")
     assert not delivery.temporary_gmail("user@example.org", "001234")
+
+
+def test_mail_provider_switch(monkeypatch):
+    import delivery
+    import httpx
+
+    monkeypatch.setenv("NIVO_ENV", "production")
+    monkeypatch.setenv("SMTPBZ_API_KEY", "test-only")
+    monkeypatch.setenv("NIVO_GMAIL_UNTIL", "500")
+    monkeypatch.setenv("NIVO_GMAIL_SECRET", "a" * 64)
+    monkeypatch.setenv("NIVO_GMAIL_URL", "https://script.google.com/macros/s/test/exec")
+    monkeypatch.setattr(delivery, "time", type("Clock", (), {"time": lambda: 400}))
+    calls = []
+
+    def gmail(request):
+        calls.append(request.url.host)
+        return httpx.Response(200, text="sent")
+
+    def smtpbz(url, **kwargs):
+        calls.append(httpx.URL(url).host)
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    client = httpx.Client
+    monkeypatch.setattr(
+        delivery.httpx,
+        "Client",
+        lambda **kw: client(transport=httpx.MockTransport(gmail)),
+    )
+    monkeypatch.setattr(delivery.httpx, "post", smtpbz)
+    delivery.deliver("user@example.org", "123456")
+    monkeypatch.setenv("NIVO_GMAIL_UNTIL", "0")
+    delivery.deliver("user@example.org", "234567")
+    monkeypatch.setenv("NIVO_GMAIL_UNTIL", "400")
+    delivery.deliver("user@example.org", "345678")
+    assert calls == ["script.google.com", "api.smtp.bz", "api.smtp.bz"]

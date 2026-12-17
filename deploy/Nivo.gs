@@ -28,7 +28,7 @@ function doPost(e) {
       const state = JSON.parse(props.getProperty("nivo") || "null") || {expires, sent: []};
       if (state.expires !== expires || now >= state.expires) return reply("expired");
       state.sent = state.sent.filter(item => item.time > now - 86400);
-      if (state.sent.length >= 10 || state.sent.some(item => item.id === nonce)) {
+      if (state.sent.length >= 70 || state.sent.some(item => item.id === nonce)) {
         return reply("limit");
       }
       state.sent.push({time: now, id: nonce});
