@@ -34,7 +34,11 @@ export type Preferences = { light_theme: boolean; public_profile: boolean };
 export type Session = { id: number; token: string; settings: Preferences };
 const base =
   process.env.EXPO_PUBLIC_API_URL ??
-  (Platform.OS === "web" ? "" : "http://localhost:8000");
+  (Platform.OS === "web"
+    ? ""
+    : __DEV__
+      ? "http://localhost:8000"
+      : "https://nivoapp.space");
 export async function api(
   path: string,
   s?: Session,

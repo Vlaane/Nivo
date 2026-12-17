@@ -12,4 +12,4 @@
 - **Конструктор постов.** Оформите фото с помощью эффектов, рамок, текста и стикеров. Поделитесь результатом в Nivo или сохраните PNG.
 - **Ваши правила.** Откройте профиль для всех пользователей или оставьте его для друзей. В сообществе выберите, кто может публиковать записи.
 
-[Сборки iOS и Android](https://github.com/Vlaane/Nivo/releases) · [OpenAPI](docs/openapi.json) · [Запуск и Swagger](docs/DEVELOPMENT.md) · [Сценарии](docs/lean-mvp/spec.md)
+[Открыть Nivo](https://nivoapp.space/) · [Swagger](https://nivoapp.space/docs) · [Сборки iOS и Android](https://github.com/Vlaane/Nivo/releases) · [OpenAPI](docs/openapi.json) · [Запуск и Swagger](docs/DEVELOPMENT.md) · [Сценарии](docs/lean-mvp/spec.md)

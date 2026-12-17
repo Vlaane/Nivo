@@ -4,8 +4,8 @@
     "icon": "./assets/icon.png",
     "slug": "socialapp",
     "version": "1.0.0",
-    "ios": { "bundleIdentifier": "com.vlaane.nivo", "buildNumber": "1" },
-    "android": { "package": "com.vlaane.nivo", "versionCode": 1 },
+    "ios": { "bundleIdentifier": "com.vlaane.nivo", "buildNumber": "2" },
+    "android": { "package": "com.vlaane.nivo", "versionCode": 2 },
     "userInterfaceStyle": "automatic",
     "web": { "bundler": "metro", "favicon": "./assets/icon.png" },
     "plugins": [
