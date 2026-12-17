@@ -1,8 +1,9 @@
+import contract as c
 from groups import member, require_publisher
 import base64
 from photos import normalize
 from uuid import UUID
-from fastapi import HTTPException, APIRouter
+from fastapi import HTTPException, APIRouter, Query
 from pydantic import BaseModel, Field, EmailStr, ConfigDict
 from core import DB, User
 from hashlib import sha256
@@ -14,7 +15,16 @@ class Invite(BaseModel):
     email: EmailStr
 
 
-@router.post("/friends")
+@router.post(
+    "/friends",
+    **c.operation(
+        "Друзья",
+        "Отправить заявку по email",
+        c.Identifier,
+        409,
+        description="Возвращает идентификатор заявки.",
+    )
+)
 def invite(data: Invite, user: User, db: DB):
     row = db.execute(
         """INSERT INTO friends(sender,recipient)
@@ -27,7 +37,10 @@ def invite(data: Invite, user: User, db: DB):
     return row
 
 
-@router.get("/friends/incoming-count")
+@router.get(
+    "/friends/incoming-count",
+    **c.operation("Друзья", "Посчитать входящие заявки", c.Count)
+)
 def incoming_count(user: User, db: DB):
     return db.execute(
         "SELECT count(*) AS pending FROM friends WHERE recipient=%s AND NOT accepted",
@@ -35,7 +48,15 @@ def incoming_count(user: User, db: DB):
     ).fetchone()
 
 
-@router.get("/friends")
+@router.get(
+    "/friends",
+    **c.operation(
+        "Друзья",
+        "Список друзей и заявок",
+        list[c.Request],
+        description="id — идентификатор связи, user_id — профиль. Входящая заявка имеет incoming=true и accepted=false.",
+    )
+)
 def friends(user: User, db: DB):
     return db.execute(
         """SELECT f.id,a.id AS user_id,a.name,a.avatar,f.accepted,f.recipient=%s AS incoming
@@ -45,7 +66,10 @@ def friends(user: User, db: DB):
     ).fetchall()
 
 
-@router.put("/friends/{fid}")
+@router.put(
+    "/friends/{fid}",
+    **c.operation("Друзья", "Принять входящую заявку", type(None), 403)
+)
 def accept(fid: int, user: User, db: DB):
     if not db.execute(
         "UPDATE friends SET accepted=true WHERE id=%s AND recipient=%s", (fid, user)
@@ -53,7 +77,17 @@ def accept(fid: int, user: User, db: DB):
         raise HTTPException(403, "Нужна входящая заявка")
 
 
-@router.delete("/friends/{fid}", status_code=204)
+@router.delete(
+    "/friends/{fid}",
+    status_code=204,
+    **c.operation(
+        "Друзья",
+        "Отменить или отклонить заявку",
+        None,
+        404,
+        description="Только до принятия заявки.",
+    )
+)
 def dismiss_request(fid: int, user: User, db: DB):
     removed = db.execute(
         """DELETE FROM friends
@@ -75,7 +109,17 @@ class Post(Message):
     photo: str | None = Field(default=None, max_length=8000000)
 
 
-@router.post("/posts")
+@router.post(
+    "/posts",
+    **c.operation(
+        "Записи",
+        "Создать запись",
+        c.Identifier,
+        403,
+        409,
+        description="Обязательный текст и одно необязательное фото JPEG или PNG в Base64. key — UUID черновика для повторной отправки. community_id задаёт стену группы.",
+    )
+)
 def publish(data: Post, user: User, db: DB):
     if data.community_id is not None:
         require_publisher(db, user, data.community_id)
@@ -93,15 +137,28 @@ def publish(data: Post, user: User, db: DB):
     return row
 
 
-@router.get("/feed")
+@router.get(
+    "/feed",
+    **c.operation(
+        "Записи",
+        "Получить ленту или стену",
+        list[c.Entry],
+        403,
+        description="До 10 записей по убыванию id. По умолчанию свои записи и записи друзей. Для следующей страницы передайте before с последним id. author_id задаёт личную стену и несовместим с mine=true и community_id. Закрытая стена постороннему возвращает пустой список.",
+    )
+)
 def feed(
     user: User,
     db: DB,
-    before: int | None = None,
-    mine: bool = False,
-    community_id: int | None = None,
-    q: str = "",
-    author_id: int | None = None,
+    before: int | None = Query(
+        None, description="Вернуть записи с id меньше этого значения"
+    ),
+    mine: bool = Query(False, description="Только собственные публикации"),
+    community_id: int | None = Query(
+        None, description="Стена сообщества для участников"
+    ),
+    q: str = Query("", description="Фрагмент текста записи без учёта регистра"),
+    author_id: int | None = Query(None, description="Личная стена пользователя"),
 ):
     if author_id is not None and (community_id is not None or mine):
         raise HTTPException(422, "Укажите одну стену")
@@ -156,19 +213,40 @@ def visible(db, user, pid):
         raise HTTPException(403, "Запись недоступна")
 
 
-@router.put("/posts/{pid}/like")
+@router.put(
+    "/posts/{pid}/like",
+    **c.operation(
+        "Записи",
+        "Поставить лайк",
+        type(None),
+        403,
+        description="Повторный запрос не увеличивает счётчик.",
+    )
+)
 def like(pid: int, user: User, db: DB):
     visible(db, user, pid)
     db.execute("INSERT INTO likes VALUES(%s,%s) ON CONFLICT DO NOTHING", (pid, user))
 
 
-@router.delete("/posts/{pid}/like")
+@router.delete(
+    "/posts/{pid}/like", **c.operation("Записи", "Убрать свой лайк", type(None), 403)
+)
 def unlike(pid: int, user: User, db: DB):
     visible(db, user, pid)
     db.execute("DELETE FROM likes WHERE post=%s AND author=%s", (pid, user))
 
 
-@router.delete("/posts/{pid}", status_code=204)
+@router.delete(
+    "/posts/{pid}",
+    status_code=204,
+    **c.operation(
+        "Записи",
+        "Удалить свою запись",
+        None,
+        403,
+        description="Вместе с записью удаляются комментарии и лайки.",
+    )
+)
 def delete_post(pid: int, user: User, db: DB):
     owned = db.execute(
         "SELECT id FROM posts WHERE id=%s AND author=%s FOR UPDATE", (pid, user)
@@ -180,7 +258,16 @@ def delete_post(pid: int, user: User, db: DB):
     db.execute("DELETE FROM posts WHERE id=%s AND author=%s", (pid, user))
 
 
-@router.get("/posts/{pid}/comments")
+@router.get(
+    "/posts/{pid}/comments",
+    **c.operation(
+        "Записи",
+        "Показать обсуждение записи",
+        list[c.Comment],
+        403,
+        description="В порядке добавления.",
+    )
+)
 def thread(pid: int, user: User, db: DB):
     visible(db, user, pid)
     return db.execute(
@@ -190,7 +277,11 @@ def thread(pid: int, user: User, db: DB):
     ).fetchall()
 
 
-@router.post("/posts/{pid}/comments", status_code=201)
+@router.post(
+    "/posts/{pid}/comments",
+    status_code=201,
+    **c.operation("Записи", "Добавить комментарий", c.Comment, 403)
+)
 def comment(pid: int, data: Message, user: User, db: DB):
     visible(db, user, pid)
     return db.execute(
@@ -201,7 +292,15 @@ def comment(pid: int, data: Message, user: User, db: DB):
     ).fetchone()
 
 
-@router.get("/people")
+@router.get(
+    "/people",
+    **c.operation(
+        "Друзья",
+        "Найти людей по имени и фамилии",
+        list[c.Person],
+        description="Поиск по частям имени и фамилии в любом порядке. Не более 20 результатов, без адресов почты.",
+    )
+)
 def people(q: str, user: User, db: DB):
     terms = q.casefold().split()
     if not terms or len(q) > 125:
@@ -221,7 +320,16 @@ def people(q: str, user: User, db: DB):
     ).fetchall()
 
 
-@router.get("/people/{uid}")
+@router.get(
+    "/people/{uid}",
+    **c.operation(
+        "Профиль",
+        "Посмотреть профиль пользователя",
+        c.Visitor,
+        404,
+        description="Сведения закрытого профиля доступны только друзьям и владельцу.",
+    )
+)
 def person(uid: int, user: User, db: DB):
     row = db.execute(
         """SELECT a.id,n.name,n.avatar,f.id AS request_id,
@@ -240,7 +348,11 @@ def person(uid: int, user: User, db: DB):
     return row
 
 
-@router.post("/people/{uid}/invite", status_code=201)
+@router.post(
+    "/people/{uid}/invite",
+    status_code=201,
+    **c.operation("Друзья", "Отправить заявку по ID пользователя", c.Identifier, 409)
+)
 def invite_person(uid: int, user: User, db: DB):
     result = db.execute(
         """INSERT INTO friends(sender,recipient)
@@ -257,7 +369,16 @@ class Story(BaseModel):
     photo: str = Field(min_length=1, max_length=8000000)
 
 
-@router.post("/stories", status_code=201)
+@router.post(
+    "/stories",
+    status_code=201,
+    **c.operation(
+        "Истории",
+        "Опубликовать фото на 24 часа",
+        c.Identifier,
+        description="JPEG или PNG в Base64 без префикса. Просмотр доступен автору и друзьям.",
+    )
+)
 def add_story(data: Story, db: DB, user: User):
     photo = normalize(data.photo)
     db.execute("DELETE FROM stories WHERE expires<=now()")
@@ -267,7 +388,15 @@ def add_story(data: Story, db: DB, user: User):
     ).fetchone()
 
 
-@router.get("/stories")
+@router.get(
+    "/stories",
+    **c.operation(
+        "Истории",
+        "Список активных историй",
+        list[c.Story],
+        description="Для изображения используйте GET /stories/{sid}/photo.",
+    )
+)
 def stories(db: DB, user: User):
     return db.execute(
         """SELECT s.id,n.name,n.avatar,s.author=%s AS owned,s.expires
@@ -277,7 +406,16 @@ def stories(db: DB, user: User):
     ).fetchall()
 
 
-@router.get("/stories/{sid}/photo")
+@router.get(
+    "/stories/{sid}/photo",
+    **c.operation(
+        "Истории",
+        "Загрузить фотографию истории",
+        c.Photo,
+        404,
+        description="Ответ — строка JPEG в Base64.",
+    )
+)
 def story_photo(sid: int, user: User, db: DB):
     row = db.execute(
         """SELECT s.photo FROM stories s JOIN audience v USING(author)
@@ -289,7 +427,11 @@ def story_photo(sid: int, user: User, db: DB):
     return base64.b64encode(row["photo"]).decode()
 
 
-@router.delete("/stories/{sid}", status_code=204)
+@router.delete(
+    "/stories/{sid}",
+    status_code=204,
+    **c.operation("Истории", "Удалить свою историю", None, 403)
+)
 def remove_story(sid: int, user: User, db: DB):
     if not db.execute(
         "DELETE FROM stories WHERE id=%s AND author=%s", (sid, user)

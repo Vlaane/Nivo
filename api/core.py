@@ -1,3 +1,4 @@
+import contract as c
 from photos import profile_image
 from secrets import randbelow
 from uuid import UUID, uuid4
@@ -14,7 +15,21 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pwdlib import PasswordHash
 from pydantic import BaseModel, EmailStr, Field, ConfigDict
 
-app = FastAPI(title="Nivo")
+app = FastAPI(
+    title="Nivo API",
+    version="1.0.0",
+    summary="Профили, дружба, публикации, истории и сообщества",
+    description="""Выполните POST /register и POST /verify или войдите через POST /login.
+Вставьте значение token в **Authorize** без префикса Bearer. Сессия действует семь дней.
+В локальном окружении письма доступны в [Mailpit](http://127.0.0.1:8025).
+Конструктор фотографий и оформление выполняются в клиенте. Сервер получает итоговый снимок.
+Даты передаются в ISO 8601. Параметры uid, pid, cid, sid, fid обозначают пользователя, запись, сообщество, историю и связь дружбы.""",
+    swagger_ui_parameters={
+        "displayRequestDuration": True,
+        "filter": True,
+        "docExpansion": "list",
+    },
+)
 hasher = PasswordHash.recommended()
 
 
@@ -46,7 +61,11 @@ User = Annotated[int, Depends(current)]
 
 class Credentials(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+        json_schema_extra={"format": "password", "writeOnly": True},
+    )
 
 
 class Profile(BaseModel):
@@ -89,7 +108,20 @@ def challenge(db, email, password_hash):
     return {"challenge": str(key)}
 
 
-@app.post("/register", status_code=202)
+@app.post(
+    "/register",
+    status_code=202,
+    **c.operation(
+        "Вход",
+        "Запросить код регистрации",
+        c.Challenge,
+        409,
+        429,
+        503,
+        description="Письмо с кодом действует 10 минут. Повторный запрос через 60 секунд заменяет старый код.",
+        public=True,
+    ),
+)
 def register(data: Credentials, db: DB):
     email = data.email.lower()
     if db.execute("SELECT id FROM accounts WHERE email=%s", (email,)).fetchone():
@@ -102,7 +134,18 @@ class Confirmation(BaseModel):
     code: str = Field(pattern=r"^[0-9]{6}$")
 
 
-@app.post("/verify")
+@app.post(
+    "/verify",
+    **c.operation(
+        "Вход",
+        "Подтвердить адрес и открыть сессию",
+        c.Session,
+        400,
+        409,
+        description="Передайте challenge и шестизначный код из письма. Доступно пять попыток.",
+        public=True,
+    ),
+)
 def verify(data: Confirmation, db: DB):
     row = db.execute(
         """UPDATE email_challenges SET attempts=attempts+1
@@ -129,7 +172,19 @@ def verify(data: Confirmation, db: DB):
     return session(db, account["id"])
 
 
-@app.post("/login")
+@app.post(
+    "/login",
+    **c.operation(
+        "Вход",
+        "Войти по email и паролю",
+        c.Session | c.Challenge,
+        401,
+        429,
+        503,
+        description="Для старого аккаунта без подтверждения возвращается challenge. Завершите вход через POST /verify.",
+        public=True,
+    ),
+)
 def login(data: Credentials, db: DB):
     record = db.execute(
         "SELECT id,password_hash,verified_at FROM accounts WHERE email=%s",
@@ -142,7 +197,7 @@ def login(data: Credentials, db: DB):
     return session(db, record["id"])
 
 
-@app.post("/logout")
+@app.post("/logout", **c.operation("Вход", "Завершить текущую сессию", type(None)))
 def logout(db: DB, auth: Auth, user: User):
     db.execute(
         "DELETE FROM sessions WHERE digest=%s",
@@ -159,7 +214,16 @@ def owner(uid: int, user: User):
 Owner = Annotated[int, Depends(owner)]
 
 
-@app.get("/profiles/{uid}")
+@app.get(
+    "/profiles/{uid}",
+    **c.operation(
+        "Профиль",
+        "Получить свой профиль",
+        c.OwnProfile,
+        403,
+        description="Для чужой страницы используйте GET /people/{uid}.",
+    ),
+)
 def profile(db: DB, user: Owner):
     return db.execute(
         "SELECT name,bio,city,occupation,interests,surname,avatar,cover FROM accounts WHERE id=%s",
@@ -167,7 +231,16 @@ def profile(db: DB, user: Owner):
     ).fetchone()
 
 
-@app.put("/profiles/{uid}")
+@app.put(
+    "/profiles/{uid}",
+    **c.operation(
+        "Профиль",
+        "Сохранить свой профиль",
+        c.OwnProfile,
+        403,
+        description="Не передавайте avatar и cover для сохранения изображений. Передайте null для удаления. JPEG или PNG в Base64 без префикса.",
+    ),
+)
 def update(data: Profile, db: DB, user: Owner):
     db.execute(
         """UPDATE accounts SET name=%s,bio=%s,city=%s,occupation=%s,interests=%s,surname=%s,
@@ -196,7 +269,15 @@ class Settings(BaseModel):
     light_theme: bool | None = None
 
 
-@app.patch("/settings")
+@app.patch(
+    "/settings",
+    **c.operation(
+        "Профиль",
+        "Изменить тему или видимость профиля",
+        c.Preferences,
+        description="Пропущенные поля не изменяются. Открытая стена видна всем вошедшим, истории остаются доступны только друзьям.",
+    ),
+)
 def preferences(data: Settings, db: DB, user: User):
     return db.execute(
         """UPDATE accounts SET public_profile=coalesce(%s,public_profile),

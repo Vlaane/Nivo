@@ -1,3 +1,4 @@
+import contract as c
 from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, ConfigDict
@@ -28,7 +29,15 @@ def member(db, user, cid):
         raise HTTPException(403, "Вступите в сообщество")
 
 
-@router.get("")
+@router.get(
+    "",
+    **c.operation(
+        "Сообщества",
+        "Каталог сообществ",
+        list[c.Group],
+        description="Число подписчиков включает администратора. can_post показывает права текущего пользователя.",
+    )
+)
 def catalog(db: DB, user: User):
     return db.execute(
         """SELECT c.id,c.title,c.description,c.avatar,c.posting,c.owner_id=%s AS owned,
@@ -40,7 +49,16 @@ def catalog(db: DB, user: User):
     ).fetchall()
 
 
-@router.post("", status_code=201)
+@router.post(
+    "",
+    status_code=201,
+    **c.operation(
+        "Сообщества",
+        "Создать сообщество",
+        c.Identifier,
+        description="Создатель становится администратором и подписчиком. По умолчанию пишут все участники.",
+    )
+)
 def create(data: Community, db: DB, user: User):
     row = db.execute(
         "INSERT INTO communities(title,description,owner_id,avatar,posting) VALUES(%s,%s,%s,%s,%s) RETURNING id",
@@ -56,7 +74,17 @@ def create(data: Community, db: DB, user: User):
     return row
 
 
-@router.put("/{cid}", status_code=204)
+@router.put(
+    "/{cid}",
+    status_code=204,
+    **c.operation(
+        "Сообщества",
+        "Изменить сообщество и режим публикаций",
+        None,
+        403,
+        description="Только администратор. all — все, кроме ограниченных, staff — администратор и модераторы, owner — только администратор.",
+    )
+)
 def change(cid: int, data: Community, db: DB, user: User):
     if not db.execute(
         "UPDATE communities SET title=%s,description=%s,posting=coalesce(%s,posting),avatar=CASE WHEN %s THEN %s ELSE avatar END WHERE id=%s AND owner_id=%s",
@@ -73,7 +101,11 @@ def change(cid: int, data: Community, db: DB, user: User):
         raise HTTPException(403, "Только создатель может изменить сообщество")
 
 
-@router.put("/{cid}/membership", status_code=204)
+@router.put(
+    "/{cid}/membership",
+    status_code=204,
+    **c.operation("Сообщества", "Вступить в сообщество", None, 404)
+)
 def join(cid: int, db: DB, user: User):
     if not db.execute(
         "SELECT id FROM communities WHERE id=%s FOR KEY SHARE", (cid,)
@@ -84,7 +116,17 @@ def join(cid: int, db: DB, user: User):
     )
 
 
-@router.delete("/{cid}/membership", status_code=204)
+@router.delete(
+    "/{cid}/membership",
+    status_code=204,
+    **c.operation(
+        "Сообщества",
+        "Выйти из сообщества",
+        None,
+        403,
+        description="Администратор не может выйти. Модератор при выходе теряет роль, запрет публикаций сохраняется.",
+    )
+)
 def leave(cid: int, db: DB, user: User):
     db.execute("SELECT id FROM communities WHERE id=%s FOR UPDATE", (cid,))
     if not db.execute(
@@ -104,7 +146,18 @@ class Role(BaseModel):
     role: Literal["moderator", "member", "blocked"]
 
 
-@router.put("/{cid}/members/{uid}", status_code=204)
+@router.put(
+    "/{cid}/members/{uid}",
+    status_code=204,
+    **c.operation(
+        "Сообщества",
+        "Изменить права подписчика",
+        None,
+        403,
+        404,
+        description="Только администратор. moderator — модератор, blocked — запрет публикаций, member — обычный участник. Ограничение не запрещает чтение и комментарии.",
+    )
+)
 def set_role(cid: int, uid: int, data: Role, db: DB, user: User):
     if (
         uid == user
@@ -143,7 +196,16 @@ def require_publisher(db, user, cid):
         )
 
 
-@router.get("/{cid}/members")
+@router.get(
+    "/{cid}/members",
+    **c.operation(
+        "Сообщества",
+        "Посмотреть подписчиков",
+        list[c.Member],
+        403,
+        description="Только участники. Персональный запрет виден администратору.",
+    )
+)
 def members(cid: int, db: DB, user: User):
     member(db, user, cid)
     return db.execute(
@@ -156,7 +218,17 @@ def members(cid: int, db: DB, user: User):
     ).fetchall()
 
 
-@router.delete("/{cid}", status_code=204)
+@router.delete(
+    "/{cid}",
+    status_code=204,
+    **c.operation(
+        "Сообщества",
+        "Удалить сообщество со стеной",
+        None,
+        403,
+        description="Только администратор. Удаляет все записи, комментарии, лайки и подписки группы.",
+    )
+)
 def remove(cid: int, db: DB, user: User):
     if not db.execute(
         "SELECT id FROM communities WHERE id=%s AND owner_id=%s FOR UPDATE",

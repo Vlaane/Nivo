@@ -423,3 +423,25 @@ def test_wall_roles():
     assert client.put(role, headers=owner, json={"role": "member"}).is_success
     assert allowed() and post(guest).is_success
     assert client.delete(path, headers=owner).is_success
+
+
+def test_swagger_contract():
+    import json
+    from export_spec import destination
+
+    spec = client.get("/openapi.json").json()
+    assert spec == json.loads(destination.read_text(encoding="utf-8"))
+    assert client.get("/docs").is_success
+    operations = [op for methods in spec["paths"].values() for op in methods.values()]
+    assert len(operations) == 34
+    for path, methods in spec["paths"].items():
+        for op in methods.values():
+            assert op["tags"] and op["summary"]
+            if path not in ("/register", "/verify", "/login"):
+                assert op["security"] == [{"HTTPBearer": []}]
+                assert "401" in op["responses"]
+            for code, response in op["responses"].items():
+                if code == "204":
+                    assert "content" not in response
+                else:
+                    assert response["content"]["application/json"]["schema"]
