@@ -2,7 +2,7 @@ import { useReducedMotion } from "./Motion";
 import { ProfileLink } from "./ProfileParts";
 import { Page, Appear } from "./Page";
 import { Comments, Reply } from "./Comments";
-import { Card } from "./Moments";
+import { PostStudio, Design } from "./PostStudio";
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View, Text, Image, Pressable } from "react-native";
 
@@ -307,7 +307,7 @@ function Photo({ src }: { src: string }) {
   );
 }
 
-type Draft = { text: string; photo?: string; key: string };
+type Draft = { text: string; photo?: string; design?: Design; key: string };
 type ComposerProps = Props & {
   avatar?: string | null;
   community?: number;
@@ -332,7 +332,7 @@ function Composer({
   const [studio, show] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [choosing, setChoosing] = useState(false);
-  function edit(update: Partial<Pick<Draft, "text" | "photo">>) {
+  function edit(update: Partial<Pick<Draft, "text" | "photo" | "design">>) {
     const key = randomUUID();
     setDraft((current) => ({ ...current, ...update, key }));
   }
@@ -340,7 +340,7 @@ function Composer({
     setChoosing(true);
     try {
       const photo = await pickPhoto();
-      if (photo) edit({ photo });
+      if (photo) edit({ photo, design: undefined });
     } finally {
       setChoosing(false);
     }
@@ -349,7 +349,12 @@ function Composer({
     if (!draft.text.trim()) throw Error("Добавьте текст");
     setPublishing(true);
     try {
-      await api("/posts", s, { ...draft, community_id: community });
+      await api("/posts", s, {
+        photo: draft.photo,
+        text: draft.text,
+        key: draft.key,
+        community_id: community,
+      });
       const next = emptyDraft();
       setDraft((current) => (current.key === draft.key ? next : current));
       await reload();
@@ -361,12 +366,19 @@ function Composer({
     return (
       <Appear sheet>
         <Box testID="postcard-editor">
-          <Card
-            name={name}
+          <PostStudio
+            photo={draft.photo}
+            design={draft.design}
             text={draft.text}
             close={() => show(false)}
-            attach={(photo, phrase) => {
-              edit({ photo, text: draft.text.trim() ? draft.text : phrase });
+            attach={(photo, design) => {
+              edit({
+                photo,
+                design,
+                text: draft.text.trim()
+                  ? draft.text
+                  : design.caption.trim() || design.place.trim(),
+              });
               show(false);
             }}
           />
@@ -395,25 +407,27 @@ function Composer({
         maxLength={2000}
       />
       {draft.photo && <Photo src={draft.photo} />}
-      <View style={common.between}>
+      <View style={{ gap: 8 }}>
         <Btn
           compact
           soft
           icon={draft.photo ? "close" : "image-outline"}
           label={draft.photo ? "Убрать" : "Фото"}
           disabled={publishing}
-          run={draft.photo ? () => edit({ photo: undefined }) : choose}
+          run={
+            draft.photo
+              ? () => edit({ photo: undefined, design: undefined })
+              : choose
+          }
         />
-        {!draft.photo && (
-          <Btn
-            compact
-            soft
-            icon="layers-outline"
-            label="Карточка"
-            disabled={choosing || publishing}
-            run={() => show(true)}
-          />
-        )}
+        <Btn
+          compact
+          soft
+          icon="layers-outline"
+          label="Конструктор постов"
+          disabled={choosing || publishing}
+          run={() => show(true)}
+        />
       </View>
       <View>
         <Btn

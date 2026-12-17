@@ -55,14 +55,14 @@ export const NightArc = React.memo(function NightArc({
       <Defs>
         <RadialGradient id={id + "bloom"}>
           <Stop offset="0" stopColor={color} stopOpacity={0.72} />
-          <Stop offset=".38" stopColor={color} stopOpacity={0.31} />
-          <Stop offset=".74" stopColor={color} stopOpacity={0.058} />
+          <Stop offset="0.38" stopColor={color} stopOpacity={0.31} />
+          <Stop offset="0.74" stopColor={color} stopOpacity={0.058} />
           <Stop offset="1" stopColor={color} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id={id + "light"}>
           <Stop offset="0" stopColor={gleam} stopOpacity={0.84} />
-          <Stop offset=".32" stopColor={top ? ice : rose} stopOpacity={0.33} />
-          <Stop offset=".72" stopColor={color} stopOpacity={0.06} />
+          <Stop offset="0.32" stopColor={top ? ice : rose} stopOpacity={0.33} />
+          <Stop offset="0.72" stopColor={color} stopOpacity={0.06} />
           <Stop offset="1" stopColor={color} stopOpacity={0} />
         </RadialGradient>
         <RadialGradient id={id + "sky"}>
@@ -71,14 +71,14 @@ export const NightArc = React.memo(function NightArc({
         </RadialGradient>
         <LinearGradient id={id + "depth"} x1="0%" x2="0%" y1="0%" y2="100%">
           <Stop offset="0" stopColor={paper} stopOpacity={0.38} />
-          <Stop offset=".32" stopColor={paper} stopOpacity={0.59} />
-          <Stop offset=".68" stopColor={paper} stopOpacity={0} />
+          <Stop offset="0.32" stopColor={paper} stopOpacity={0.59} />
+          <Stop offset="0.68" stopColor={paper} stopOpacity={0} />
         </LinearGradient>
         <LinearGradient id={id + "rim"} x1="0%" x2="100%" y1="0%" y2="0%">
           <Stop offset="0" stopColor={gleam} stopOpacity={0} />
-          <Stop offset={top ? ".33" : ".28"} stopColor={gleam} />
+          <Stop offset={top ? "0.33" : "0.28"} stopColor={gleam} />
           <Stop
-            offset=".74"
+            offset="0.74"
             stopColor={top ? ice : blue}
             stopOpacity={friends ? 0.69 : 0.17}
           />
