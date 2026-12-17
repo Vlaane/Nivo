@@ -3,7 +3,7 @@ from photos import profile_image
 from secrets import randbelow
 from uuid import UUID, uuid4
 from fastapi.responses import JSONResponse
-from mailbox_local import deliver
+from delivery import deliver
 import os
 from hashlib import sha256
 from secrets import token_urlsafe
@@ -21,7 +21,7 @@ app = FastAPI(
     summary="Профили, дружба, публикации, истории и сообщества",
     description="""Выполните POST /register и POST /verify или войдите через POST /login.
 Вставьте значение token в **Authorize** без префикса Bearer. Сессия действует семь дней.
-В локальном окружении письма доступны в [Mailpit](http://127.0.0.1:8025).
+При регистрации введите код из письма Nivo.
 Конструктор фотографий и оформление выполняются в клиенте. Сервер получает итоговый снимок.
 Даты передаются в ISO 8601. Параметры uid, pid, cid, sid, fid обозначают пользователя, запись, сообщество, историю и связь дружбы.""",
     swagger_ui_parameters={
@@ -123,6 +123,8 @@ def challenge(db, email, password_hash):
     ),
 )
 def register(data: Credentials, db: DB):
+    if os.getenv("NIVO_MAIL_DISABLED") == "1":
+        raise HTTPException(503, "Регистрация временно недоступна. Попробуйте позже.")
     email = data.email.lower()
     if db.execute("SELECT id FROM accounts WHERE email=%s", (email,)).fetchone():
         raise HTTPException(409, "Этот email уже зарегистрирован. Выберите вход.")

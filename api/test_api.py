@@ -441,3 +441,38 @@ def test_swagger_contract():
                     assert "content" not in response
                 else:
                     assert response["content"]["application/json"]["schema"]
+
+
+def test_smtpbz_https(monkeypatch):
+    import delivery
+    import httpx
+
+    monkeypatch.setenv("NIVO_ENV", "production")
+    monkeypatch.setenv("SMTPBZ_API_KEY", "test-only")
+
+    def send(url, *, headers, files, **options):
+        assert url == "https://api.smtp.bz/v1/smtp/send"
+        assert headers["Authorization"] == "test-only"
+        assert files["to"] == (None, "user@example.org")
+        assert files["from"] == (None, "login@nivoapp.space")
+        assert "028412" in files["text"][1] and "028412" in files["html"][1]
+        return httpx.Response(200, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(delivery.httpx, "post", send)
+    delivery.deliver("user@example.org", "028412")
+
+    def offline(*args, **kwargs):
+        raise httpx.ConnectError("unavailable")
+
+    monkeypatch.setattr(delivery.httpx, "post", offline)
+    with pytest.raises(core.HTTPException) as error:
+        delivery.deliver("user@example.org", "028412")
+    assert error.value.status_code == 503
+
+
+def test_registration_paused(monkeypatch):
+    monkeypatch.setenv("NIVO_MAIL_DISABLED", "1")
+    data = dict(email=f"{uuid4()}@example.org", password="test-pass")
+    assert client.post("/register", json=data).status_code == 503
+    assert not codes
+    assert client.post("/login", json=data).status_code == 401

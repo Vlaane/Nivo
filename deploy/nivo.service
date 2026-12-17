@@ -1,0 +1,23 @@
+[Unit]
+Description=Nivo API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=nivo
+Group=nivo
+WorkingDirectory=/srv/nivo/api
+Environment=DATABASE_URL=postgresql:///nivo
+Environment=NIVO_ENV=production
+EnvironmentFile=/etc/nivo.env
+ExecStart=/srv/nivo/venv/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateDevices=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

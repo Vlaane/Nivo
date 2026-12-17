@@ -181,6 +181,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_text("Убрать", exact=True).wait_for()
     assert a.get_by_placeholder("Что нового?").input_value() == "Моя первая прогулка"
     click(a, "Конструктор постов")
+    click(a, "Стиль")
     assert a.get_by_role("radio", name="Арка", checked=True).is_visible()
     a.get_by_role("button",name="Закрыть конструктор").click()
     click(a, "Опубликовать")
@@ -200,6 +201,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as tmp:
     a.get_by_text("Сегодня гуляли у моря").wait_for()
     b, _ = register(browser, "Илья")
     click(b, "Лента")
+    click(b, "Добавить друга")
     b.get_by_placeholder("Имя или фамилия").fill(surname)
     click(b, "Добавить")
     b.get_by_placeholder("Имя или фамилия").clear()
