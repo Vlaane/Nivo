@@ -7,6 +7,7 @@ import { Page } from "./Page";
 import { Feed, emptyDraft } from "./Social";
 import {
   Dialog,
+  Segmented,
   useTheme,
   Session,
   api,
@@ -17,7 +18,17 @@ import {
   font,
 } from "./ui";
 
+const modes = ["all", "staff", "owner"] as const;
+type Mode = (typeof modes)[number];
+const explanation: Record<Mode, string> = {
+  all: "Пишут все участники, кроме тех, кому вы запретили публикации.",
+  staff: "Пишете вы и модераторы. Назначьте их в списке подписчиков.",
+  owner:
+    "Только вы можете публиковать записи, в том числе при наличии модераторов.",
+};
 type Group = {
+  posting: Mode;
+  can_post: boolean;
   id: number;
   title: string;
   avatar?: string | null;
@@ -38,6 +49,7 @@ function Form({
   cancel: () => void;
 }) {
   const { common } = useTheme();
+  const [posting, setPosting] = useState<Mode>(group?.posting ?? "all");
   const [avatar, setAvatar] = useState(group?.avatar);
   const [title, T] = useState(group?.title ?? ""),
     [description, D] = useState(group?.description ?? "");
@@ -79,6 +91,13 @@ function Form({
         onChangeText={D}
         maxLength={500}
       />
+      <Text style={common.label}>Кто может публиковать</Text>
+      <Segmented
+        items={["Все", "Команда", "Только я"]}
+        index={modes.indexOf(posting)}
+        select={(i) => setPosting(modes[i])}
+      />
+      <Text style={common.hint}>{explanation[posting]}</Text>
       <View style={common.between}>
         <Btn compact soft label="Отмена" run={cancel} />
         <Btn
@@ -89,6 +108,7 @@ function Form({
             const data = {
               title,
               description,
+              posting,
               avatar: avatar === group?.avatar ? undefined : avatar,
             };
             if (group) {
@@ -110,6 +130,7 @@ type Subscriber = {
   name: string;
   avatar: string | null;
   admin: boolean;
+  role: "member" | "moderator" | "blocked";
 };
 function Subscribers({
   s,
@@ -121,6 +142,25 @@ function Subscribers({
   close: () => void;
 }) {
   const { common, accent } = useTheme();
+  const [selected, select] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  async function assign(id: number, role: Subscriber["role"]) {
+    setSaving(true);
+    try {
+      await api(
+        "/communities/" + group.id + "/members/" + id,
+        s,
+        { role },
+        "PUT",
+      );
+      setRows((old) =>
+        old?.map((row) => (row.id === id ? { ...row, role } : row)),
+      );
+      select(undefined);
+    } finally {
+      setSaving(false);
+    }
+  }
   const [rows, setRows] = useState<Subscriber[]>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -161,12 +201,72 @@ function Subscribers({
           contentContainerStyle={{ gap: 14 }}
         >
           {rows.map((person) => (
-            <View key={person.id} style={common.row}>
-              <Avatar name={person.name} photo={person.avatar} />
-              <View style={{ flex: 1 }}>
-                <Text style={common.label}>{person.name}</Text>
-                {person.admin && <Text style={common.hint}>Администратор</Text>}
+            <View key={person.id} style={{ gap: 8 }}>
+              <View style={common.row}>
+                <Avatar name={person.name} photo={person.avatar} />
+                <View style={{ flex: 1 }}>
+                  <Text style={common.label}>{person.name}</Text>
+                  {person.admin && (
+                    <Text style={common.hint}>Администратор</Text>
+                  )}
+                  {person.role === "moderator" && (
+                    <Text style={common.hint}>Модератор</Text>
+                  )}
+                  {person.role === "blocked" && (
+                    <Text style={common.error}>Публикации запрещены</Text>
+                  )}
+                </View>
+                {group.owned && !person.admin && (
+                  <Btn
+                    soft
+                    compact
+                    label="Права"
+                    accessibilityLabel={"Права · " + person.name}
+                    disabled={saving}
+                    run={() =>
+                      select(selected === person.id ? undefined : person.id)
+                    }
+                  />
+                )}
               </View>
+              {group.owned && !person.admin && selected === person.id && (
+                <>
+                  {person.role !== "moderator" && (
+                    <Btn
+                      compact
+                      label="Назначить модератором"
+                      disabled={saving}
+                      run={() => assign(person.id, "moderator")}
+                    />
+                  )}
+                  {person.role !== "member" && (
+                    <Btn
+                      soft
+                      compact
+                      label={
+                        person.role === "blocked"
+                          ? "Снять запрет"
+                          : "Снять роль модератора"
+                      }
+                      disabled={saving}
+                      run={() => assign(person.id, "member")}
+                    />
+                  )}
+                  {person.role !== "blocked" && (
+                    <Btn
+                      soft
+                      compact
+                      label="Запретить публикации"
+                      disabled={saving}
+                      run={() => assign(person.id, "blocked")}
+                    />
+                  )}
+                  <Text style={common.hint}>
+                    Модератор может писать в режимах «Все» и «Команда». Запрет
+                    снимает роль модератора.
+                  </Text>
+                </>
+              )}
             </View>
           ))}
         </ScrollView>
@@ -253,6 +353,17 @@ export function Groups({
               </View>
             </View>
             <Text style={common.body}>{group.description}</Text>
+            {group.owned ? (
+              <Text style={common.hint}>{explanation[group.posting]}</Text>
+            ) : (
+              group.joined &&
+              !group.can_post && (
+                <Text style={common.hint}>
+                  Вы можете читать и комментировать записи. Публикация на стене
+                  недоступна.
+                </Text>
+              )
+            )}
             <View style={[common.between, { flexWrap: "wrap", gap: 6 }]}>
               {group.joined ? (
                 <Btn
@@ -345,6 +456,7 @@ export function Groups({
         key={group.id}
         title="Стена"
         community={group.id}
+        canPost={group.can_post}
         s={s}
         name={name}
         avatar={avatar}

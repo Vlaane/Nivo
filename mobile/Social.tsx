@@ -590,6 +590,7 @@ export function Feed({
   header,
   refreshHeader,
   title = "Лента",
+  canPost = true,
   ...props
 }: (
   | (ComposerProps & { author?: never; action?: never })
@@ -600,6 +601,7 @@ export function Feed({
   header?: React.ReactNode;
   refreshHeader?: () => Promise<void>;
   title?: string;
+  canPost?: boolean;
 }) {
   const { common, accent } = useTheme();
   const [revision, bump] = useState(0);
@@ -654,7 +656,7 @@ export function Feed({
         await Promise.all([load(), refreshHeader?.()]);
       }}
       action={
-        props.author !== undefined ? (
+        !canPost ? undefined : props.author !== undefined ? (
           props.action
         ) : (
           <Btn
@@ -686,7 +688,7 @@ export function Feed({
         />
       )}
       {!!openFriends && !compose && <Stories s={props.s} revision={revision} />}
-      {props.author === undefined && compose && (
+      {canPost && props.author === undefined && compose && (
         <Appear sheet>
           <Composer
             {...props}

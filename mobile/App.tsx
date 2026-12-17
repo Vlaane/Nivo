@@ -619,14 +619,16 @@ function Home({
           </View>
         </View>
       ) : (
-        <View
-          style={[
-            common.between,
-            { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 },
-          ]}
-        >
-          <Brand />
-        </View>
+        tab === "Профиль" && (
+          <View
+            style={[
+              common.between,
+              { paddingHorizontal: 20, paddingTop: 14, paddingBottom: 4 },
+            ]}
+          >
+            <Brand />
+          </View>
+        )
       )}
       <OpenProfile.Provider value={openProfile}>
         <TabRefresh.Provider value={refreshVersion}>
